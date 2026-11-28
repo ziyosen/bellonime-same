@@ -1,5 +1,52 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
 @import "slick-carousel/slick/slick.css";
 @import "tailwindcss";
+
+/* ============================================================
+   Animekita — "Void Cinema" design system
+   Dark-first, sinematik. Aksen: cyan → violet. Skor: amber.
+   Terinspirasi: Anirohi (Void Cinema) + Yoruhime (glassmorphism).
+   ============================================================ */
+
+@theme {
+  --color-void: #08080f;
+  --color-void-2: #0e0e1c;
+  --color-surface: #141428;
+  --color-surface-2: #1b1b32;
+  --color-accent: #22d3ee;
+  --color-accent-2: #8b5cf6;
+  --color-accent-hover: #06b6d4;
+  --color-gold: #fbbf24;
+  --color-rose-pop: #fb7185;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-soft-md: 0 6px 18px rgb(0 0 0 / 0.35);
+  --shadow-soft-lg: 0 12px 32px rgb(0 0 0 / 0.45);
+  --shadow-soft-xl: 0 20px 48px rgb(0 0 0 / 0.55);
+  --shadow-glow-cyan: 0 0 32px rgb(34 211 238 / 0.35);
+  --shadow-glow-violet: 0 0 32px rgb(139 92 246 / 0.35);
+  --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.5s ease both;
+  --animate-scale-in: scale-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+}
 
 html {
   scroll-behavior: smooth;
@@ -7,243 +54,176 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ===== MANUAL DARK MODE STYLES ===== */
-/* Karena Tailwind v4 dark: variant ga work, gw buat manual */
-
-/* Body background & text */
 body {
-  background-color: #f8fafc;
-  color: #1e293b;
+  font-family: var(--font-sans);
+  background-color: #f6f7fb;
+  color: #171724;
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 .dark body {
-  background-color: #0f172a;
-  color: #f1f5f9;
+  background-color: #08080f;
+  color: #f2f2f8;
 }
 
-/* Navbar */
-nav {
-  background-color: white;
-  border-color: #e2e8f0;
+/* ---------- Utilitas kustom ---------- */
+.text-gradient {
+  background: linear-gradient(92deg, #22d3ee 0%, #818cf8 52%, #c084fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.dark nav {
-  background-color: #1e293b;
-  border-color: #334155;
+.btn-gradient {
+  background: linear-gradient(92deg, #06b6d4 0%, #6366f1 55%, #8b5cf6 100%);
+  box-shadow: 0 8px 24px rgb(99 102 241 / 0.4);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.btn-gradient:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.btn-gradient:active { transform: scale(0.98); }
+
+.glass {
+  background: rgb(255 255 255 / 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgb(23 23 36 / 0.08);
+}
+.dark .glass {
+  background: rgb(14 14 28 / 0.78);
+  border: 1px solid rgb(255 255 255 / 0.09);
 }
 
-/* Navbar hover states */
-nav a:hover,
-nav button:hover {
-  background-color: #f1f5f9 !important;
+.card-surface {
+  background: #fff;
+  border: 1px solid #e6e7f0;
+}
+.dark .card-surface {
+  background: #141428;
+  border: 1px solid rgb(255 255 255 / 0.08);
 }
 
-.dark nav a:hover,
-.dark nav button:hover {
-  background-color: #334155 !important;
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding: 0.4rem 0.85rem;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgb(23 23 36 / 0.06);
+  color: #3f3f56;
+  border: 1px solid rgb(23 23 36 / 0.06);
+  transition: all 0.2s ease;
+}
+.dark .chip {
+  background: rgb(255 255 255 / 0.07);
+  color: #d6d6e4;
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+.chip:hover {
+  background: linear-gradient(92deg, #06b6d4, #8b5cf6);
+  color: #fff;
+  border-color: transparent;
 }
 
-/* Cards & Sections */
-.bg-white {
-  background-color: white !important;
+.section-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #171724;
+}
+.dark .section-title { color: #fff; }
+@media (min-width: 640px) { .section-title { font-size: 1.35rem; } }
+
+.section-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #0891b2;
+}
+.dark .section-link { color: #67e8f9; }
+.section-link:hover { color: #8b5cf6; }
+.dark .section-link:hover { color: #a78bfa; }
+
+/* Hero gradient — manual dark mode */
+.hero-gradient {
+  background: linear-gradient(to top, #f6f7fb 0%, rgb(246 247 251 / 0.75) 45%, transparent 100%);
+}
+.dark .hero-gradient {
+  background: linear-gradient(to top, #08080f 0%, rgb(8 8 15 / 0.72) 48%, transparent 100%);
 }
 
-.dark .bg-white {
-  background-color: #1e293b !important;
+/* Shimmer skeleton */
+.animate-shimmer {
+  background: linear-gradient(90deg, #e8eaf2 25%, #f6f7fb 50%, #e8eaf2 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.8s linear infinite;
+}
+.dark .animate-shimmer {
+  background: linear-gradient(90deg, #171728 25%, #23233c 50%, #171728 75%);
+  background-size: 800px 100%;
 }
 
-/* Borders */
-.border-slate-200 {
-  border-color: #e2e8f0 !important;
-}
+/* ===== MANUAL DARK MODE (Tailwind v4 dark: variant tidak jalan di proyek ini) ===== */
+nav { background-color: white; border-color: #e6e7f0; }
+.dark nav { background-color: rgb(14 14 28 / 0.85); border-color: rgb(255 255 255 / 0.08); }
 
-.dark .border-slate-200 {
-  border-color: #475569 !important;
-}
+nav a:hover, nav button:hover { background-color: #eef0f7 !important; }
+.dark nav a:hover, .dark nav button:hover { background-color: rgb(255 255 255 / 0.08) !important; }
 
-.border-slate-300 {
-  border-color: #cbd5e1 !important;
-}
+.bg-white { background-color: white !important; }
+.dark .bg-white { background-color: #141428 !important; }
 
-.dark .border-slate-300 {
-  border-color: #475569 !important;
-}
+.border-slate-200 { border-color: #e6e7f0 !important; }
+.dark .border-slate-200 { border-color: rgb(255 255 255 / 0.1) !important; }
+.border-slate-300 { border-color: #d5d7e6 !important; }
+.dark .border-slate-300 { border-color: rgb(255 255 255 / 0.12) !important; }
 
-/* Text colors */
-.text-slate-600,
-.text-slate-700 {
-  color: #334155 !important;
-  /* Made darker for better contrast in light mode */
-}
+.text-slate-600, .text-slate-700 { color: #3f3f56 !important; }
+.dark .text-slate-600, .dark .text-slate-700 { color: #c6c6da !important; }
+.text-slate-800, .text-slate-900 { color: #171724 !important; }
+.dark .text-slate-800, .dark .text-slate-900 { color: #f2f2f8 !important; }
+.text-slate-400 { color: #8a8aa3 !important; }
+.dark .text-slate-400 { color: #9a9ab2 !important; }
+.text-slate-100 { color: #f2f2f8 !important; }
 
-.dark .text-slate-600,
-.dark .text-slate-700 {
-  color: #cbd5e1 !important;
-}
+.bg-slate-50 { background-color: #f6f7fb !important; }
+.dark .bg-slate-50 { background-color: #0e0e1c !important; }
+.bg-slate-100 { background-color: #eef0f7 !important; }
+.dark .bg-slate-100 { background-color: #1b1b32 !important; }
+.bg-slate-800 { background-color: #2b2b44 !important; }
+.dark .bg-slate-800 { background-color: #1b1b32 !important; }
+.bg-slate-900 { background-color: #171724 !important; }
+.dark .bg-slate-900 { background-color: #141428 !important; }
+.bg-slate-950 { background-color: #08080f !important; }
 
-.text-slate-800,
-.text-slate-900 {
-  color: #1e293b !important;
-}
-
-.dark .text-slate-800,
-.dark .text-slate-900 {
-  color: #f1f5f9 !important;
-}
-
-.text-slate-400 {
-  color: #94a3b8 !important;
-}
-
-.dark .text-slate-400 {
-  color: #cbd5e1 !important;
-}
-
-.text-slate-100 {
-  color: #f1f5f9 !important;
-}
-
-/* Backgrounds */
-.bg-slate-50 {
-  background-color: #f8fafc !important;
-}
-
-.dark .bg-slate-50 {
-  background-color: #0f172a !important;
-}
-
-.bg-slate-100 {
-  background-color: #f1f5f9 !important;
-}
-
-.dark .bg-slate-100 {
-  background-color: #334155 !important;
-}
-
-.bg-slate-800 {
-  background-color: #334155 !important;
-}
-
-.dark .bg-slate-800 {
-  background-color: #334155 !important;
-}
-
-.bg-slate-900 {
-  background-color: #1e293b !important;
-}
-
-.dark .bg-slate-900 {
-  background-color: #1e293b !important;
-}
-
-.bg-slate-950 {
-  background-color: #0f172a !important;
-}
-
-/* Accent color */
-.bg-accent {
-  background-color: #243049 !important;
-  /* Blue-500 */
-}
-
-.dark .bg-accent {
-  background-color: #243049 !important;
-  /* Same in dark mode */
-}
-
-/* Hover states */
-.hover\:bg-slate-50:hover {
-  background-color: #f1f5f9 !important;
-}
-
-.dark .hover\:bg-slate-50:hover {
-  background-color: #475569 !important;
-}
-
-.hover\:bg-slate-700:hover {
-  background-color: #334155 !important;
-}
-
-.dark .hover\:bg-slate-700:hover {
-  background-color: #475569 !important;
-}
-
-.hover\:bg-slate-800:hover {
-  background-color: #334155 !important;
-}
-
-.dark .hover\:bg-slate-800:hover {
-  background-color: #475569 !important;
-}
-
+.hover\:bg-slate-50:hover { background-color: #eef0f7 !important; }
+.dark .hover\:bg-slate-50:hover { background-color: rgb(255 255 255 / 0.08) !important; }
+.hover\:bg-slate-700:hover { background-color: #2b2b44 !important; }
+.dark .hover\:bg-slate-700:hover { background-color: #262640 !important; }
+.hover\:bg-slate-800:hover { background-color: #2b2b44 !important; }
+.dark .hover\:bg-slate-800:hover { background-color: #262640 !important; }
 /* ===== END MANUAL DARK MODE ===== */
 
 /* Carousel */
-.slick-track {
-  padding: 1.5rem 0;
-  display: flex !important;
-  align-items: center;
-}
-
-.slick-slide {
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  opacity: 0.5;
-  transform: scale(0.9);
-}
-
-.slick-slide.slick-active {
-  opacity: 0.75;
-}
-
-.slick-slide.slick-center {
-  opacity: 1;
-  transform: scale(1);
-  z-index: 10;
-}
+.slick-track { padding: 1.5rem 0; display: flex !important; align-items: center; }
+.slick-slide { transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); opacity: 0.5; transform: scale(0.9); }
+.slick-slide.slick-active { opacity: 0.75; }
+.slick-slide.slick-center { opacity: 1; transform: scale(1); z-index: 10; }
 
 /* Scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-
-.dark ::-webkit-scrollbar-track {
-  background: #1e293b;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: #475569;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-/* Hero gradient - manual dark mode */
-.hero-gradient {
-  background: linear-gradient(to top, #f8fafc 0%, rgba(248, 250, 252, 0.8) 50%, transparent 100%);
-}
-
-.dark .hero-gradient {
-  background: linear-gradient(to top, #0f172a 0%, rgba(15, 23, 42, 0.8) 50%, transparent 100%);
-}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #eef0f7; }
+.dark ::-webkit-scrollbar-track { background: #0e0e1c; }
+::-webkit-scrollbar-thumb { background: #c9ccdd; border-radius: 4px; }
+.dark ::-webkit-scrollbar-thumb { background: #2e2e4a; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 /* Hover transitions */
-.group:hover .group-hover\:scale-105 {
-  transform: scale(1.05);
-}
+.group:hover .group-hover\:scale-105 { transform: scale(1.05); }

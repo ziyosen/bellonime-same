@@ -20,6 +20,11 @@ export default function EpisodePlayerSection({ episode }: { episode: Episode }) 
 
   const [activeServer, setActiveServer] = useState<FlatServer | null>(null);
   const [activeStreamUrl, setActiveStreamUrl] = useState(episode.defaultStreamingUrl);
+  // Click-shield: klik pertama diserap tombol overlay (bukan iframe) supaya
+  // tidak memicu popup/redirect iklan dari server streaming; aktif lagi
+  // setiap kali URL stream berubah (ganti server/episode).
+  const [shieldOn, setShieldOn] = useState(true);
+  useEffect(() => { setShieldOn(true); }, [activeStreamUrl]);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -47,21 +52,36 @@ export default function EpisodePlayerSection({ episode }: { episode: Episode }) 
 
   return (
     <div className="space-y-3">
-      <section className="relative mx-auto aspect-video w-full max-w-[900px] overflow-hidden rounded-xl bg-black shadow-lg">
+      <section className="relative mx-auto aspect-video w-full max-w-[900px] overflow-hidden rounded-2xl bg-black shadow-glow-violet ring-1 ring-white/10">
         {isLoading && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80">
             <div className="text-sm font-medium text-white">Mengganti server...</div>
           </div>
         )}
         {activeStreamUrl ? (
-          <iframe
-            key={activeStreamUrl}
-            src={activeStreamUrl}
-            referrerPolicy="no-referrer-when-downgrade"
-            allowFullScreen
-            className="absolute inset-0 z-0 h-full w-full"
-            title={episode.title}
-          />
+          <>
+            <iframe
+              key={activeStreamUrl}
+              src={activeStreamUrl}
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+              className="absolute inset-0 z-0 h-full w-full"
+              title={episode.title}
+            />
+            {shieldOn ? (
+              <button
+                aria-label="Putar video"
+                onClick={() => setShieldOn(false)}
+                className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-black/60 transition hover:bg-black/40"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg transition hover:scale-105">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                </span>
+              </button>
+            ) : null}
+          </>
         ) : (
           <div className="absolute inset-0 z-0 flex items-center justify-center px-6 text-center text-sm text-white">
             Player episode ini belum tersedia dari sumbernya.
@@ -69,12 +89,12 @@ export default function EpisodePlayerSection({ episode }: { episode: Episode }) 
         )}
       </section>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="card-surface rounded-2xl p-4">
         <div className="flex items-center gap-2">
-          <Clapperboard size={16} className="text-slate-500 dark:text-slate-400" />
+          <Clapperboard size={16} className="text-cyan-500 dark:text-cyan-300" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Server Nonton</h2>
           {activeServer ? (
-            <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold text-orange-500">
+            <span className="rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 px-2.5 py-1 text-[11px] font-bold text-white">
               {activeServer.title.replace(/\s+Default$/i, '')}
             </span>
           ) : null}
@@ -87,10 +107,10 @@ export default function EpisodePlayerSection({ episode }: { episode: Episode }) 
                 <button
                   key={`${server.serverId}-${index}`}
                   onClick={() => handleServerChange(server)}
-                  className={`rounded-lg px-3.5 py-2 text-[13px] font-semibold transition ${
+                  className={`rounded-full px-4 py-2 text-[13px] font-bold transition ${
                     isActive
-                      ? 'bg-orange-500 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                      ? 'btn-gradient text-white'
+                      : 'card-surface text-slate-700 hover:ring-1 hover:ring-cyan-400/40 dark:text-slate-200'
                   }`}
                 >
                   Server {index + 1}

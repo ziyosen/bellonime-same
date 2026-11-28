@@ -13,14 +13,14 @@ import BatchSection from '@/components/anime-detail/BatchSection';
 // Stats Card Component
 function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-soft-md">
+    <div className="card-surface rounded-2xl p-4 shadow-soft-md transition-all hover:-translate-y-0.5 hover:ring-1 hover:ring-cyan-400/40">
       <div className="flex items-center gap-3">
-        <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-700 dark:text-slate-300">
+        <div className="rounded-xl bg-gradient-to-br from-cyan-500/15 to-violet-500/15 p-2.5 text-cyan-600 dark:text-cyan-300">
           {icon}
         </div>
         <div>
           <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
-          <p className="font-semibold text-slate-900 dark:text-slate-100">{value}</p>
+          <p className="font-bold text-slate-900 dark:text-slate-100">{value}</p>
         </div>
       </div>
     </div>
@@ -66,7 +66,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
   return (
     <main className="min-h-screen pb-28 md:pb-8">
       {/* Hero Section */}
-      <div className="relative h-[30vh] md:h-[38vh] w-full overflow-hidden bg-slate-200">
+      <div className="relative h-[46vh] md:h-[54vh] w-full overflow-hidden bg-slate-900">
         {/* Loading Skeleton */}
         <div className="absolute inset-0 animate-shimmer" />
 
@@ -75,19 +75,36 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
           src={anime.poster}
           alt={anime.english}
           fill
-          className="object-cover"
+          className="object-cover object-top"
           priority
         />
+        {/* Glow aksen + gradient */}
+        <div className="pointer-events-none absolute -left-20 top-1/4 h-64 w-64 rounded-full bg-cyan-500/25 blur-[100px]" />
+        <div className="pointer-events-none absolute right-0 top-0 h-64 w-64 rounded-full bg-violet-500/25 blur-[100px]" />
         {/* Gradient Overlay - Manual dark mode */}
         <div className="absolute inset-0 hero-gradient" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/45 via-transparent to-transparent" />
 
         {/* Hero Content */}
         <div className="absolute bottom-0 left-0 right-0 p-6 md:p-8">
-          <div className="max-w-[1500px] mx-auto">
-            <h1 className="text-3xl md:text-5xl font-bold text-slate-900 dark:text-white mb-2">
+          <div className="max-w-[1500px] mx-auto animate-fade-up">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {anime.type ? (
+                <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white ring-1 ring-white/25 backdrop-blur-sm">{anime.type}</span>
+              ) : null}
+              {anime.status ? (
+                <span className="rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white">{anime.status}</span>
+              ) : null}
+              {anime.score?.value ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-3 py-1 text-[11px] font-bold text-amber-300 ring-1 ring-white/15 backdrop-blur-sm">
+                  <Star size={12} fill="currentColor" /> {anime.score.value}
+                </span>
+              ) : null}
+            </div>
+            <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white mb-2 drop-shadow-lg">
               {anime.english}
             </h1>
-            <p className="text-lg text-slate-600 dark:text-slate-300 mb-4">
+            <p className="text-base md:text-lg text-slate-200 mb-5 drop-shadow">
               {anime.japanese}
             </p>
             {anime.trailer && (
@@ -95,10 +112,10 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                 href={anime.trailer}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl transition-colors shadow-soft-lg"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 px-6 py-3 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/20"
               >
                 <PlayCircle size={20} />
-                <span className="font-semibold">Tonton Trailer</span>
+                <span>Tonton Trailer</span>
               </Link>
             )}
           </div>
@@ -132,7 +149,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                     <Link
                       key={conn.animeId}
                       href={conn.animeId}
-                      className="block p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-center text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-accent hover:text-white hover:border-accent transition-all shadow-soft"
+                      className="card-surface block rounded-xl p-3 text-center text-sm font-semibold text-slate-900 transition-all hover:-translate-y-0.5 hover:text-cyan-600 hover:ring-1 hover:ring-cyan-400/40 dark:text-slate-100 dark:hover:text-cyan-300"
                     >
                       {conn.title}
                     </Link>
@@ -163,7 +180,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                       return first?.episodeId || anime.episodeList[0]?.episodeId || '';
                     })()}`}
                     prefetch={false}
-                    className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-white shadow hover:bg-orange-400 active:scale-[0.98] transition-transform"
+                    className="btn-gradient inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-extrabold text-white"
                   >
                     <PlayCircle size={18} />
                     Tonton Episode Pertama
@@ -200,7 +217,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
           <aside className="space-y-6">
             {/* Poster */}
             <SectionWrapper isLoaded={isLoaded}>
-              <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden shadow-soft-xl">
+              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl ring-1 ring-white/10 shadow-soft-xl transition-all hover:ring-cyan-400/40">
                 <Image
                   src={anime.poster}
                   alt={`Poster ${anime.english}`}
@@ -219,9 +236,9 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                   <Link
                     key={genre.genreId}
                     href={`/genres/${genre.genreId}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-sm rounded-lg hover:bg-accent hover:text-white transition-colors border border-slate-200 dark:border-slate-700"
+                    className="chip"
                   >
-                    <Tag size={14} />
+                    <Tag size={13} />
                     {genre.title}
                   </Link>
                 ))}

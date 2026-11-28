@@ -18,6 +18,31 @@ function YinYangIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+// Logo Animekita — play button di kotak gradien cyan → violet
+function LogoMark({ className = 'h-9 w-9' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} role="img" aria-label="Animekita">
+      <defs>
+        <linearGradient id="ak-logo-grad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#06b6d4" />
+          <stop offset="0.55" stopColor="#6366f1" />
+          <stop offset="1" stopColor="#8b5cf6" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#ak-logo-grad)" />
+      <path d="M20 15.5v17c0 .9 1 1.5 1.8 1l13-8.5c.7-.5.7-1.5 0-2l-13-8.5c-.8-.5-1.8.1-1.8 1z" fill="#fff" />
+    </svg>
+  );
+}
+
+function Wordmark({ className = 'text-xl' }: { className?: string }) {
+  return (
+    <span className={`font-extrabold tracking-tight text-slate-900 dark:text-white ${className}`}>
+      Anime<span className="text-gradient">kita</span>
+    </span>
+  );
+}
+
 import { useTheme } from 'next-themes';
 
 
@@ -80,7 +105,7 @@ export default function Navbar() {
     { href: '/', icon: <Home size={20} />, label: 'Home' },
     { href: '/donghua', icon: <YinYangIcon size={20} />, label: 'Donghua' },
     { href: '/komik', icon: <BookOpen size={20} />, label: 'Comic' },
-    { href: 'https://cinema.xinquins.de5.net', icon: <Film size={20} />, label: 'Netflix Clone' },
+    { href: 'https://zone-cinema.xinquins.de5.net', icon: <Film size={20} />, label: 'Netflix Clone' },
   ];
 
   const desktopNavItems = [
@@ -96,18 +121,16 @@ export default function Navbar() {
         initial={{ y: -100 }}
         animate={{ y: 0 }}
         className={`hidden md:block fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-          ? 'bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-soft-md border-b border-slate-200 dark:border-slate-800'
-          : 'bg-white dark:bg-slate-900'
+          ? 'glass shadow-soft-md'
+          : 'bg-transparent border-b border-transparent'
           }`}
       >
         <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 gap-8">
             {/* Logo */}
-            <Link href="/" className="flex items-center gap-3 group flex-shrink-0" aria-label="NimeKita">
-              <svg viewBox="0 0 24 24" className="h-9 w-9 text-orange-500 drop-shadow-md transition-transform duration-300 group-hover:scale-105" fill="currentColor" role="img" aria-label="NimeKita">
-                <path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 2v2h2V5H7zm8 0v2h2V5h-2zM7 19v2h2v-2H7zm8 0v2h2v-2h-2zM10 9.5v5l4.5-2.5L10 9.5z" />
-              </svg>
-              <span className="font-extrabold text-xl tracking-wide text-slate-800 dark:text-white">Nime<span className="text-orange-500">Kita</span></span>
+            <Link href="/" className="flex items-center gap-2.5 group flex-shrink-0" aria-label="Animekita">
+              <LogoMark className="h-9 w-9 drop-shadow-lg transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3" />
+              <Wordmark />
             </Link>
 
             {/* Desktop Search */}
@@ -118,9 +141,9 @@ export default function Navbar() {
                   placeholder="Cari anime..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-all text-sm group-hover:bg-slate-50 dark:group-hover:bg-slate-700/50"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-100/80 dark:bg-white/[0.07] border border-slate-200 dark:border-white/10 rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-400/60 focus:border-transparent transition-all text-sm placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-hover:text-accent transition-colors" size={18} />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-hover:text-cyan-500 transition-colors" size={18} />
               </form>
             </div>
 
@@ -135,20 +158,13 @@ export default function Navbar() {
                     href={item.href}
                     target={isExternal ? '_blank' : '_self'}
                     rel={isExternal ? 'noopener noreferrer' : ''}
-                    className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center space-x-2 ${isActive
-                      ? 'text-accent'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800'
+                    className={`relative px-3.5 py-2 rounded-full text-sm font-semibold transition-all flex items-center gap-2 ${isActive
+                      ? 'text-white btn-gradient'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07]'
                       }`}
                   >
                     {item.icon}
                     <span>{item.label}</span>
-                    {isActive && (
-                      <motion.div
-                        layoutId="navbar-indicator"
-                        className="absolute inset-0 bg-slate-100 dark:bg-slate-800 rounded-lg -z-10"
-                        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                      />
-                    )}
                   </Link>
                 );
               })}
@@ -156,7 +172,7 @@ export default function Navbar() {
               {/* Theme Toggle */}
               <button
                 onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                className="ml-2 p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="ml-2 p-2.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors"
                 aria-label="Toggle theme"
               >
                 {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
@@ -172,14 +188,12 @@ export default function Navbar() {
           initial={{ y: 0 }}
           animate={{ y: isVisible ? 0 : -100 }}
           transition={{ duration: 0.3, ease: 'easeInOut' }}
-          className={`md:hidden fixed top-4 left-4 right-4 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg rounded-full shadow-soft-xl border border-slate-200 dark:border-slate-800 px-4 py-2 ${pathname?.startsWith('/donghua') || pathname?.startsWith('/komik') ? 'hidden' : ''}`}
+          className={`md:hidden fixed top-3 left-3 right-3 z-50 glass rounded-full shadow-soft-xl px-4 py-2 ${pathname?.startsWith('/donghua') || pathname?.startsWith('/komik') ? 'hidden' : ''}`}
         >
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2 flex-shrink-0" aria-label="NimeKita">
-              <svg viewBox="0 0 24 24" className="h-7 w-7 text-orange-500 drop-shadow" fill="currentColor" role="img" aria-label="NimeKita">
-                <path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 2v2h2V5H7zm8 0v2h2V5h-2zM7 19v2h2v-2H7zm8 0v2h2v-2h-2zM10 9.5v5l4.5-2.5L10 9.5z" />
-              </svg>
-              <span className="font-extrabold text-base tracking-wide whitespace-nowrap text-slate-800 dark:text-white">Nime<span className="text-orange-500">Kita</span></span>
+            <Link href="/" className="flex items-center gap-2 flex-shrink-0" aria-label="Animekita">
+              <LogoMark className="h-7 w-7" />
+              <Wordmark className="text-base" />
             </Link>
 
             {pathname?.startsWith('/donghua') ? (
@@ -191,7 +205,7 @@ export default function Navbar() {
                   placeholder="Cari anime..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-4 py-1.5 bg-slate-100 dark:bg-slate-800 border-none rounded-full text-sm focus:ring-2 focus:ring-accent/50"
+                  className="w-full pl-9 pr-4 py-1.5 bg-slate-100 dark:bg-white/[0.07] border-none rounded-full text-sm focus:ring-2 focus:ring-cyan-400/50 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               </form>
@@ -199,7 +213,7 @@ export default function Navbar() {
 
             <button
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+              className="p-2 rounded-full bg-slate-100 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300"
             >
               {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </button>
@@ -213,11 +227,9 @@ export default function Navbar() {
           onSubmit={handleDonghuaSearch}
           className="fixed inset-x-3 top-3 z-50 flex gap-2 items-center md:hidden"
         >
-          <Link href="/" className="flex items-center gap-1.5 flex-shrink-0" aria-label="NimeKita">
-            <svg viewBox="0 0 24 24" className="h-8 w-8 text-orange-500 drop-shadow" fill="currentColor" role="img" aria-label="NimeKita">
-              <path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 2v2h2V5H7zm8 0v2h2V5h-2zM7 19v2h2v-2H7zm8 0v2h2v-2h-2zM10 9.5v5l4.5-2.5L10 9.5z" />
-            </svg>
-            <span className="font-extrabold text-sm tracking-wide whitespace-nowrap text-white">Nime<span className="text-orange-500">Kita</span></span>
+          <Link href="/" className="flex items-center gap-1.5 flex-shrink-0" aria-label="Animekita">
+            <LogoMark className="h-8 w-8" />
+            <span className="font-extrabold text-sm tracking-tight whitespace-nowrap text-white">Anime<span className="text-gradient">kita</span></span>
           </Link>
           <div className="relative flex-1">
             <input
@@ -225,11 +237,11 @@ export default function Navbar() {
               placeholder="Cari donghua..."
               value={donghuaQuery}
               onChange={(e) => setDonghuaQuery(e.target.value)}
-              className="h-11 w-full rounded-full bg-slate-900/90 pl-10 pr-4 text-sm text-white placeholder:text-slate-400 shadow-lg outline-none ring-1 ring-white/15 backdrop-blur focus:ring-2 focus:ring-orange-500"
+              className="h-11 w-full rounded-full bg-slate-900/90 pl-10 pr-4 text-sm text-white placeholder:text-slate-400 shadow-lg outline-none ring-1 ring-white/15 backdrop-blur focus:ring-2 focus:ring-cyan-400"
             />
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           </div>
-          <button type="submit" className="h-11 shrink-0 rounded-full bg-orange-500 px-4 text-sm font-extrabold text-white shadow-lg transition hover:bg-orange-400">
+          <button type="submit" className="btn-gradient h-11 shrink-0 rounded-full px-4 text-sm font-extrabold text-white shadow-lg">
             Cari
           </button>
         </form>
@@ -241,11 +253,9 @@ export default function Navbar() {
           onSubmit={handleKomikSearch}
           className="fixed inset-x-3 top-3 z-50 flex gap-2 items-center md:hidden"
         >
-          <Link href="/" className="flex items-center gap-1.5 flex-shrink-0" aria-label="NimeKita">
-            <svg viewBox="0 0 24 24" className="h-8 w-8 text-orange-500 drop-shadow" fill="currentColor" role="img" aria-label="NimeKita">
-              <path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 2v2h2V5H7zm8 0v2h2V5h-2zM7 19v2h2v-2H7zm8 0v2h2v-2h-2zM10 9.5v5l4.5-2.5L10 9.5z" />
-            </svg>
-            <span className="font-extrabold text-sm tracking-wide whitespace-nowrap text-white">Nime<span className="text-orange-500">Kita</span></span>
+          <Link href="/" className="flex items-center gap-1.5 flex-shrink-0" aria-label="Animekita">
+            <LogoMark className="h-8 w-8" />
+            <span className="font-extrabold text-sm tracking-tight whitespace-nowrap text-white">Anime<span className="text-gradient">kita</span></span>
           </Link>
           <div className="relative flex-1">
             <input
@@ -253,11 +263,11 @@ export default function Navbar() {
               placeholder="Cari komik..."
               value={komikQuery}
               onChange={(e) => setKomikQuery(e.target.value)}
-              className="h-11 w-full rounded-full bg-slate-900/90 pl-10 pr-4 text-sm text-white placeholder:text-slate-400 shadow-lg outline-none ring-1 ring-white/15 backdrop-blur focus:ring-2 focus:ring-orange-500"
+              className="h-11 w-full rounded-full bg-slate-900/90 pl-10 pr-4 text-sm text-white placeholder:text-slate-400 shadow-lg outline-none ring-1 ring-white/15 backdrop-blur focus:ring-2 focus:ring-cyan-400"
             />
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           </div>
-          <button type="submit" className="h-11 shrink-0 rounded-full bg-orange-500 px-4 text-sm font-extrabold text-white shadow-lg transition hover:bg-orange-400">
+          <button type="submit" className="btn-gradient h-11 shrink-0 rounded-full px-4 text-sm font-extrabold text-white shadow-lg">
             Cari
           </button>
         </form>
@@ -269,9 +279,9 @@ export default function Navbar() {
           initial={{ y: 0 }}
           animate={{ y: isVisible ? 0 : 100 }}
           transition={{ duration: 0.3, ease: 'easeInOut' }}
-          className="md:hidden fixed bottom-4 left-4 right-4 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg rounded-2xl shadow-soft-xl border border-slate-200 dark:border-slate-800"
+          className="md:hidden fixed bottom-3 left-3 right-3 z-50 glass rounded-2xl shadow-soft-xl"
         >
-          <div className="flex items-center justify-around py-3 px-2">
+          <div className="flex items-center justify-around py-2.5 px-2">
             {navItems.map((item) => {
               const isActive = pathname === item.href;
               const isExternal = item.href.startsWith('http');
@@ -282,7 +292,7 @@ export default function Navbar() {
                   target={isExternal ? '_blank' : '_self'}
                   rel={isExternal ? 'noopener noreferrer' : ''}
                   className={`flex flex-col items-center gap-0.5 px-4 py-1.5 rounded-2xl transition-all ${isActive
-                    ? 'bg-slate-200/80 dark:bg-slate-700/70 text-orange-500'
+                    ? 'text-cyan-500 dark:text-cyan-300 bg-cyan-500/10 dark:bg-cyan-400/10'
                     : 'text-slate-400 dark:text-slate-500'
                     }`}
                 >

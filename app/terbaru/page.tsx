@@ -26,7 +26,7 @@ export default async function TerbaruPage() {
                   ) : (
                     <div className="flex h-full items-center justify-center px-3 text-center text-xs text-slate-400">Tidak ada poster</div>
                   )}
-                  <span className="absolute left-2 top-2 rounded-full bg-orange-500 px-2 py-1 text-[10px] font-extrabold text-white">New</span>
+                  <span className="absolute left-2 top-2 rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 px-2 py-1 text-[10px] font-extrabold text-white">New</span>
                   {item.score ? (
                     <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[10px] font-bold text-amber-300">
                       <Star size={10} fill="currentColor" /> {item.score}

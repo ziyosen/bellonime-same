@@ -1,11 +1,28 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ChevronRight, Play, Star } from 'lucide-react';
+import { CalendarDays, ChevronRight, Play, Star } from 'lucide-react';
 import { fetchUnifiedLatest, type UnifiedItem } from '@/lib/unified';
 import { getCompletedData, getGenresData, getMoviesData, getOngoingData, getPopularData, getScheduleData } from '@/lib/services';
 import { getRanking, type RankItem } from '@/lib/ranking';
 import RankingSection from '@/components/home/RankingSection';
+import HeroCarousel from '@/components/home/HeroCarousel';
+import Top10Strip from '@/components/home/Top10Strip';
 import type { Anime } from '@/types/anime';
+
+const HARI_ID: Record<string, string> = {
+  monday: 'Senin', mon: 'Senin', senin: 'Senin',
+  tuesday: 'Selasa', tue: 'Selasa', tues: 'Selasa', selasa: 'Selasa',
+  wednesday: 'Rabu', wed: 'Rabu', rabu: 'Rabu',
+  thursday: 'Kamis', thu: 'Kamis', thur: 'Kamis', thurs: 'Kamis', kamis: 'Kamis',
+  friday: 'Jumat', fri: 'Jumat', jumat: 'Jumat', "jum'at": 'Jumat',
+  saturday: 'Sabtu', sat: 'Sabtu', sabtu: 'Sabtu',
+  sunday: 'Minggu', sun: 'Minggu', minggu: 'Minggu',
+};
+
+function hariID(day: string): string {
+  const k = (day || '').trim().toLowerCase();
+  return HARI_ID[k] || day;
+}
 
 function RowCard({ item }: { item: { title: string; poster: string; href: string; score?: string; meta?: string; episodes?: string } }) {
   const episodeLabel = item.episodes
@@ -15,37 +32,42 @@ function RowCard({ item }: { item: { title: string; poster: string; href: string
       : '';
   return (
     <Link href={item.href} className="group w-[118px] shrink-0 sm:w-[136px]">
-      <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-white/[0.06]">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-white/[0.06] ring-1 ring-white/[0.06] transition-all duration-300 group-hover:-translate-y-1.5 group-hover:ring-cyan-400/50 group-hover:shadow-glow-cyan">
         {item.poster ? (
-          <Image src={item.poster} alt={item.title} fill sizes="136px" className="object-cover transition duration-300 group-hover:scale-105" unoptimized />
+          <Image src={item.poster} alt={item.title} fill sizes="136px" className="object-cover transition duration-500 group-hover:scale-110" unoptimized />
         ) : (
           <div className="flex h-full items-center justify-center px-3 text-center text-xs text-slate-400">Tidak ada poster</div>
         )}
+        <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-all duration-300 group-hover:opacity-100">
+          <span className="btn-gradient flex h-10 w-10 items-center justify-center rounded-full text-white">
+            <Play size={16} fill="currentColor" className="ml-0.5" />
+          </span>
+        </div>
         {item.score ? (
-          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[10px] font-bold text-amber-300">
+          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[10px] font-bold text-amber-300 backdrop-blur-sm">
             <Star size={10} fill="currentColor" /> {item.score}
           </span>
         ) : null}
         {episodeLabel ? (
-          <span className="absolute bottom-2 left-2 rounded-full bg-orange-500 px-2 py-1 text-[10px] font-extrabold text-white">{episodeLabel}</span>
+          <span className="absolute bottom-2 left-2 rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 px-2 py-1 text-[10px] font-extrabold text-white shadow-lg">{episodeLabel}</span>
         ) : null}
       </div>
-      <h3 className="mt-2.5 line-clamp-2 h-[38px] overflow-hidden break-words text-[13px] font-semibold leading-[1.45] text-slate-100">{item.title}</h3>
-      {item.meta ? <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-400">{item.meta}</p> : null}
+      <h3 className="mt-2.5 line-clamp-2 h-[38px] overflow-hidden break-words text-[13px] font-semibold leading-[1.45] text-slate-800 transition-colors group-hover:text-cyan-600 dark:text-slate-100 dark:group-hover:text-cyan-300">{item.title}</h3>
+      {item.meta ? <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">{item.meta}</p> : null}
     </Link>
   );
 }
 
 function Row({ title, href, children }: { title: string; href: string; children: React.ReactNode }) {
   return (
-    <section className="mt-9">
+    <section className="mt-10">
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-lg font-extrabold tracking-tight text-white sm:text-xl">{title}</h2>
-        <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-orange-300 hover:text-orange-200">
+        <h2 className="section-title">{title}</h2>
+        <Link href={href} className="section-link">
           Semua <ChevronRight size={14} />
         </Link>
       </div>
-      <div className="flex gap-4 overflow-x-auto px-0.5 pb-5 pt-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="no-scrollbar flex gap-4 overflow-x-auto px-0.5 pb-5 pt-0.5">
         {children}
       </div>
     </section>
@@ -79,7 +101,7 @@ export default async function ZonaHome() {
   const latestItems: UnifiedItem[] = latest.status === 'fulfilled'
     ? latest.value.filter((item) => item.href.startsWith('/anime/'))
     : [];
-  const hero = latestItems[0];
+  const heroItems = latestItems.slice(0, 5);
   const popular = popularResult.status === 'fulfilled' ? popularResult.value.data.animeList.slice(0, 14).map(toItem) : [];
   const ongoing = ongoingResult.status === 'fulfilled' ? ongoingResult.value.data.animeList.slice(0, 14).map(toItem) : [];
   const completed = completedResult.status === 'fulfilled' ? completedResult.value.data.animeList.slice(0, 14).map(toItem) : [];
@@ -93,39 +115,22 @@ export default async function ZonaHome() {
 
   return (
     <>
-      {hero ? (
-        <section className="relative left-1/2 w-screen -translate-x-1/2 overflow-hidden">
-          <div className="relative min-h-[430px] sm:min-h-[420px]">
-            {hero.poster ? (
-              <Image src={hero.poster} alt={hero.title} fill priority sizes="100vw" className="object-cover object-top opacity-60" unoptimized />
-            ) : null}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-[#0b0b0f]/45 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 mx-auto max-w-[1500px] px-3 pb-6 pt-24 sm:px-6 lg:px-8">
-              <span className="rounded-full bg-orange-500 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white">New Update</span>
-              <h1 className="mt-3 max-w-2xl text-[27px] font-black leading-[1.15] text-white sm:text-5xl sm:leading-tight">{hero.title}</h1>
-              <p className="mt-2 text-sm text-slate-300">{hero.meta || 'Anime terbaru hari ini'}</p>
-              <Link href={hero.href} className="mt-5 inline-flex items-center gap-2 rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-orange-500/25 transition hover:bg-orange-400">
-                <Play size={17} fill="currentColor" /> Tonton Sekarang
-              </Link>
-            </div>
-          </div>
-        </section>
-      ) : null}
+      {heroItems.length ? <HeroCarousel items={heroItems} /> : null}
 
       {genres.length ? (
-        <section className="mt-7">
+        <section className="mt-8 animate-fade-up">
           <div className="mb-4 flex items-center justify-between gap-4">
-            <h2 className="text-lg font-extrabold tracking-tight text-white sm:text-xl">Genre</h2>
-            <Link href="/genres" className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-orange-300 hover:text-orange-200">
+            <h2 className="section-title">Genre</h2>
+            <Link href="/genres" className="section-link">
               Semua <ChevronRight size={14} />
             </Link>
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-2">
             {genres.map((genre) => (
               <Link
                 key={genre.genreId}
                 href={`/genres/${genre.genreId}`}
-                className="shrink-0 rounded-full bg-white/[0.06] px-4 py-2.5 text-[12px] font-semibold text-slate-200 transition hover:bg-orange-500 hover:text-white"
+                className="chip shrink-0"
               >
                 {genre.title}
               </Link>
@@ -142,6 +147,7 @@ export default async function ZonaHome() {
         </Row>
       ) : null}
 
+      {popular.length ? <Top10Strip items={popular.slice(0, 10)} /> : null}
       {popular.length ? <Row title="Terpopuler" href="/popular">{popular.map((item) => <RowCard key={item.href} item={item} />)}</Row> : null}
       {ongoing.length ? <Row title="Sedang Tayang" href="/ongoing">{ongoing.map((item) => <RowCard key={item.href} item={item} />)}</Row> : null}
       {completed.length ? <Row title="Complete / Tamat" href="/completed">{completed.map((item) => <RowCard key={item.href} item={item} />)}</Row> : null}
@@ -153,19 +159,21 @@ export default async function ZonaHome() {
       {scheduleDays.length ? (
         <section className="mt-10">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-extrabold tracking-tight text-white sm:text-xl">Jadwal Rilis</h2>
-            <Link href="/jadwal" className="inline-flex items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-orange-300 hover:text-orange-200">
+            <h2 className="section-title flex items-center gap-2">
+              <CalendarDays size={20} className="text-cyan-400" /> Jadwal Rilis
+            </h2>
+            <Link href="/jadwal" className="section-link">
               Semua <ChevronRight size={14} />
             </Link>
           </div>
-          <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {scheduleDays.map((day) => (
-              <Link key={day.day} href="/jadwal" className="flex items-center justify-between gap-4 rounded-2xl bg-white/[0.05] px-4 py-3 transition hover:bg-white/[0.08]">
-                <span className="w-24 shrink-0 text-sm font-extrabold capitalize text-white">{day.day}</span>
-                <span className="line-clamp-1 flex-1 text-[13px] text-slate-300">
+              <Link key={day.day} href="/jadwal" className="card-surface group flex items-center justify-between gap-4 rounded-2xl px-4 py-3.5 transition-all hover:-translate-y-0.5 hover:ring-1 hover:ring-cyan-400/40">
+                <span className="w-20 shrink-0 text-sm font-extrabold capitalize text-slate-900 dark:text-white">{hariID(day.day)}</span>
+                <span className="line-clamp-1 flex-1 text-[13px] text-slate-500 dark:text-slate-300">
                   {day.animeList.slice(0, 4).map((anime) => anime.title).join(' • ')}
                 </span>
-                <ChevronRight size={16} className="shrink-0 text-slate-500" />
+                <ChevronRight size={16} className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-cyan-400" />
               </Link>
             ))}
           </div>

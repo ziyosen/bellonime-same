@@ -16,7 +16,7 @@ export default function SumberPage() {
             href={`/sumber/${source.slug}`}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
           >
-            <div className="text-xs font-semibold uppercase tracking-wide text-orange-500">{source.badge}</div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-cyan-500">{source.badge}</div>
             <div className="mt-2 text-lg font-bold">{source.label}</div>
           </Link>
         ))}

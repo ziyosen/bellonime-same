@@ -9,6 +9,21 @@ interface ScheduleTabsProps {
   scheduleData: Schedule;
 }
 
+const HARI_ID: Record<string, string> = {
+  monday: 'Senin', mon: 'Senin', senin: 'Senin',
+  tuesday: 'Selasa', tue: 'Selasa', tues: 'Selasa', selasa: 'Selasa',
+  wednesday: 'Rabu', wed: 'Rabu', rabu: 'Rabu',
+  thursday: 'Kamis', thu: 'Kamis', thur: 'Kamis', thurs: 'Kamis', kamis: 'Kamis',
+  friday: 'Jumat', fri: 'Jumat', jumat: 'Jumat', "jum'at": 'Jumat',
+  saturday: 'Sabtu', sat: 'Sabtu', sabtu: 'Sabtu',
+  sunday: 'Minggu', sun: 'Minggu', minggu: 'Minggu',
+};
+
+function hariID(day: string): string {
+  const k = (day || '').trim().toLowerCase();
+  return HARI_ID[k] || day;
+}
+
 export default function ScheduleTabs({ scheduleData }: ScheduleTabsProps) {
   const [activeTab, setActiveTab] = useState(0);
   const activeDayData = scheduleData.days[activeTab];
@@ -47,7 +62,7 @@ export default function ScheduleTabs({ scheduleData }: ScheduleTabsProps) {
                   transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                 />
               )}
-              <span className="relative z-10">{day.day}</span>
+              <span className="relative z-10">{hariID(day.day)}</span>
             </button>
           ))}
         </div>

@@ -49,8 +49,14 @@ function episodeNavItem(url: string | undefined, fallbackTitle: string) {
 
 async function fetchEpisode(source: 'samehadaku' | 'animekiid' | 'sanka', episodeId: string): Promise<RawEpisode | null> {
   try {
-    const base = source === 'sanka' ? 'https://www.sankavollerei.web.id/anime' : API_BASE_URL;
-    const response = await fetch(`${base}/samehadaku/episode/${episodeId}`, {
+    // Catatan: tiap sumber punya path episode sendiri. Sebelumnya path selalu
+    // /samehadaku/episode/ sehingga fallback animekiid/sanka tidak pernah
+    // benar-benar mencoba sumber lain (hanya mengulang Samehadaku).
+    const url =
+      source === 'sanka'
+        ? `https://www.sankavollerei.web.id/anime/episode/${episodeId}`
+        : `${API_BASE_URL}/${source}/episode/${episodeId}`;
+    const response = await fetch(url, {
       headers: API_HEADERS,
       cache: 'no-store',
     });
@@ -63,6 +69,97 @@ async function fetchEpisode(source: 'samehadaku' | 'animekiid' | 'sanka', episod
   }
 }
 
+const SANKA_BASE = 'https://www.sankavollerei.web.id/anime';
+
+async function sankaJson(path: string): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(`${SANKA_BASE}${path}`, {
+      headers: API_HEADERS,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function episodeNumberFromId(episodeId: string): number | null {
+  const m = episodeId.match(/-episode-(\d+)/i);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function animeSlugFromEpisodeId(episodeId: string): string {
+  return episodeId
+    .replace(/-episode-\d+(?:-subtitle-indonesia)?$/i, '')
+    .replace(/-subtitle-indonesia$/i, '');
+}
+
+type SankaAnime = { title?: string; animeId?: string };
+type SankaEpisodeItem = { title?: string; eps?: number; episodeId?: string };
+
+function pickSankaAnime(list: SankaAnime[], slug: string, extraWords: string[] = []): SankaAnime | null {
+  const words = [...slug.toLowerCase().split('-'), ...extraWords].filter((w) => w.length > 2);
+  let best: SankaAnime | null = null;
+  let bestScore = -1;
+  for (const a of list) {
+    const t = (a.title || '').toLowerCase();
+    const score = words.filter((w) => t.includes(w)).length;
+    if (score > bestScore) {
+      bestScore = score;
+      best = a;
+    }
+  }
+  return best;
+}
+
+async function resolveSankaEmbed(episodeId: string, title: string): Promise<string | null> {
+  try {
+    const epNo = episodeNumberFromId(episodeId);
+    if (epNo === null) return null;
+    const slug = animeSlugFromEpisodeId(episodeId);
+    // Judul bersih (tanpa "Episode N ..." / "Subtitle Indonesia") untuk
+    // pencarian cadangan: slug episode kadang berupa singkatan (mis.
+    // "tkrvgs-s4") yang tidak ditemukan oleh pencarian Sanka (404), padahal
+    // pencarian berdasarkan judul menemukan animenya.
+    const titleQuery = title
+      .replace(/episode\s+\d+.*$/i, '')
+      .replace(/subtitle\s+indonesia/i, '')
+      .replace(/[:\-–—]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const titleWords = titleQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    const queries = [slug.replace(/-/g, ' ').trim(), titleQuery].filter(Boolean);
+    let anime: SankaAnime | null = null;
+    for (const query of queries) {
+      const search = await sankaJson(`/search/${encodeURIComponent(query)}`);
+      const list = ((search?.data as { animeList?: SankaAnime[] } | undefined)?.animeList || []) as SankaAnime[];
+      anime = pickSankaAnime(list, slug, titleWords);
+      if (anime?.animeId) break;
+    }
+    const animeId = anime?.animeId;
+    if (!animeId) return null;
+    const detail = await sankaJson(`/anime/${encodeURIComponent(animeId)}`);
+    const eps = ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList || []) as SankaEpisodeItem[];
+    if (!eps.length) return null;
+    const target =
+      eps.find((e) => typeof e.eps === 'number' && e.eps === epNo) ||
+      eps.find((e) => {
+        const n = String(e.title ?? '').match(/(\d+)/);
+        return n ? parseInt(n[1], 10) === epNo : false;
+      }) ||
+      null;
+    const sankaEpId = target?.episodeId;
+    if (!sankaEpId) return null;
+    const ep = await sankaJson(`/episode/${encodeURIComponent(sankaEpId)}`);
+    const data = ep?.data as { defaultStreamingUrl?: string; defaultEmbed?: string } | undefined;
+    const url = data?.defaultStreamingUrl || data?.defaultEmbed || '';
+    return /^https?:\/\//.test(url) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getEpisodeData(episodeId: string): Promise<Episode> {
   const rawEpisode = (await fetchEpisode('samehadaku', episodeId)) || (await fetchEpisode('animekiid', episodeId)) || (await fetchEpisode('sanka', episodeId));
   if (!rawEpisode) {
@@ -70,7 +167,11 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   }
   const raw = rawEpisode;
   const embedList = (raw.embedList || []).filter((url) => typeof url === 'string' && /^https?:\/\//.test(url));
-  const defaultStreamingUrl = raw.defaultStreamingUrl || raw.defaultEmbed || embedList[0] || '';
+  // Fallback Sanka: embed Samehadaku (Blogger) sering mati (400) dan upbolt
+  // ditolak iframe-nya; Sanka menyediakan embed desustream yang terbukti
+  // memutar. Cari via judul + nomor episode; gagal = perilaku lama.
+  const sankaEmbed = await resolveSankaEmbed(episodeId, textValue(raw.title));
+  const defaultStreamingUrl = sankaEmbed || raw.defaultStreamingUrl || raw.defaultEmbed || embedList[0] || '';
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
@@ -88,25 +189,37 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
     synopsis: raw.synopsis || { paragraphs: '', connections: [] },
     genreList: raw.genreList || [],
     server: {
-      qualities: embedList.length
-        ? [
-            {
-              title: 'Default',
-              serverList: embedList.map((url, index) => ({
-                title: `Server ${index + 1} Default`,
-                serverId: url,
-                href: url,
-              })),
-            },
-          ]
-        : (raw.server?.qualities || []).map((q: { title?: string; serverList?: { title?: string; serverId?: string; href?: string }[] }) => ({
-            title: q.title || 'Default',
-            serverList: (q.serverList || []).map((srv: { title?: string; serverId?: string; href?: string }) => ({
-              title: srv.title || 'Server',
-              serverId: srv.serverId || srv.href || '',
-              href: srv.href || srv.serverId || '',
-            })),
-          })).filter((q: { serverList: unknown[] }) => q.serverList.length),
+      qualities: [
+        ...(sankaEmbed
+          ? [
+              {
+                title: 'Sanka',
+                serverList: [{ title: 'Server Sanka', serverId: sankaEmbed, href: sankaEmbed }],
+              },
+            ]
+          : []),
+        ...(embedList.length
+          ? [
+              {
+                title: 'Default',
+                serverList: embedList.map((url, index) => ({
+                  title: `Server ${index + 1} Default`,
+                  serverId: url,
+                  href: url,
+                })),
+              },
+            ]
+          : (raw.server?.qualities || [])
+              .map((q: { title?: string; serverList?: { title?: string; serverId?: string; href?: string }[] }) => ({
+                title: q.title || 'Default',
+                serverList: (q.serverList || []).map((srv: { title?: string; serverId?: string; href?: string }) => ({
+                  title: srv.title || 'Server',
+                  serverId: srv.serverId || srv.href || '',
+                  href: srv.href || srv.serverId || '',
+                })),
+              }))
+              .filter((q: { serverList: unknown[] }) => q.serverList.length)),
+      ],
     },
     downloadUrl: raw.downloadUrl || { formats: [] },
     recomendedEpisodeList: [],

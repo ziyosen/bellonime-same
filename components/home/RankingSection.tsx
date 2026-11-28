@@ -39,7 +39,7 @@ export default function RankingSection({ data }: { data: Record<string, RankItem
             onClick={() => setRange(t.key)}
             className={`rounded-full px-4 py-2 text-[12px] font-bold transition ${
               range === t.key
-                ? 'bg-orange-500 text-white'
+                ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white'
                 : 'bg-white/[0.06] text-slate-300 hover:bg-white/[0.1]'
             }`}
           >
@@ -69,7 +69,7 @@ export default function RankingSection({ data }: { data: Record<string, RankItem
                 className="h-16 w-11 shrink-0 rounded-lg object-cover"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold text-slate-100 group-hover:text-orange-300">
+                <p className="truncate text-[13px] font-semibold text-slate-100 group-hover:text-cyan-300">
                   {it.title}
                 </p>
                 {it.genres.length ? (
@@ -77,7 +77,7 @@ export default function RankingSection({ data }: { data: Record<string, RankItem
                 ) : null}
               </div>
               {it.rating ? (
-                <span className="shrink-0 text-[12px] font-bold text-orange-400">{it.rating}</span>
+                <span className="shrink-0 text-[12px] font-bold text-amber-300">{it.rating}</span>
               ) : (
                 <Star size={14} className="shrink-0 text-slate-500" />
               )}

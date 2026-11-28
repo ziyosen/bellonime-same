@@ -6,8 +6,8 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import { Suspense } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Animekita',
-  description: 'Platform untuk streaming anime favoritmu',
+  title: 'Animekita — Nonton Anime, Donghua & Komik Sub Indo',
+  description: 'Nonton anime, donghua & baca komik subtitle Indonesia — gratis, tanpa ribet. Update terbaru setiap hari.',
 };
 
 export default function RootLayout({
