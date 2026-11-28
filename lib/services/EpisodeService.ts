@@ -90,6 +90,75 @@ function isUsableEmbed(url: unknown): url is string {
 // hanya ada di sini, bukan di /anime/episode/{id} (404) maupun
 // Samehadaku/Wajik (404/embed mati). Kembalikan URL + judul (judul dipakai
 // kalau detail Samehadaku/Wajik tidak ada, supaya judul film tidak kosong).
+const ZONA_CINEMA_BASE = 'http://127.0.0.1:3000';
+const ZONA_CINEMA_PUBLIC = 'https://zone-cinema.xinquins.de5.net';
+
+// Tahun dari Sanka detail `aired` (mis. 'Dec 14, 2018' -> 2018).
+function yearFromAired(aired: unknown): string {
+  if (typeof aired !== 'string') return '';
+  const m = aired.match(/(19|20)\d{2}/);
+  return m ? m[0] : '';
+}
+
+// Bersihkan slug anime jadi slug dasar film. '-movie' bisa di tengah
+// (dragon-ball-super-MOVIE-broly) maupun di akhir, jadi hapus segmennya
+// di mana pun ia muncul, lalu rapikan tanda hubung ganda.
+function cleanAnimeSlug(animeSlug: string): string {
+  return animeSlug
+    .replace(/-subindo$/i, '')
+    .replace(/-subtitle-indonesia$/i, '')
+    .replace(/-episode-movie$/i, '')
+    .replace(/-movie(?=-|$)/gi, '')
+    .replace(/--+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+// Slug Zona Cinema: slug dasar + tahun. Mis. dragon-ball-super-movie-broly
+// + 2018 -> dragon-ball-super-broly-2018.
+function zonaCinemaSlug(animeSlug: string, year: string): string {
+  const base = cleanAnimeSlug(animeSlug);
+  return year ? `${base}-${year}` : base;
+}
+
+// Fallback film ke Zona Cinema (HLS). Kembalikan URL HLS absolut atau null.
+// Dipanggil hanya kalau semua sumber anime gagal memberi embed yang layak.
+async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | null; title: string }> {
+  try {
+    // Detail Sanka pakai slug ASLI (dengan '-movie', cuma hapus -subindo);
+    // cleanSlug (tanpa '-movie') bikin detail 404 -> tahun kosong.
+    const detailSlug = animeSlug.replace(/-subindo$/i, '').replace(/-subtitle-indonesia$/i, '');
+    // Tahun dari detail Sanka (aired).
+    let year = '';
+    try {
+      const det = await fetch(`${SANKA_SAMEHADAKU_BASE}/anime/${encodeURIComponent(detailSlug)}`, {
+        headers: API_HEADERS,
+        cache: 'no-store',
+      });
+      if (det.ok) {
+        const data = ((await det.json()) as { data?: { aired?: string } }).data;
+        year = yearFromAired(data?.aired);
+      }
+    } catch {
+      year = '';
+    }
+    const slug = zonaCinemaSlug(animeSlug, year);
+    const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return { url: null, title: '' };
+    const play = (await res.json()) as { status?: boolean; hls?: string; direct?: string; title?: string };
+    if (!play?.status) return { url: null, title: '' };
+    const hls = play.hls || '';
+    if (!hls) return { url: null, title: '' };
+    // `hls` dari Zona Cinema berupa path relatif (/hls?u=...) — absolutkan.
+    const url = hls.startsWith('http') ? hls : `${ZONA_CINEMA_PUBLIC}${hls}`;
+    return { url, title: textValue(play.title) };
+  } catch {
+    return { url: null, title: '' };
+  }
+}
+
 async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: string | null; title: string }> {
   try {
     const res = await fetch(`${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(episodeId)}`, {
@@ -206,7 +275,12 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // film (filedon/mega/biji) berada.
   const sankaSamehadaku = await fetchSankaSamehadakuEpisode(episodeId);
   const sankaSamehadakuEmbed = sankaSamehadaku.url;
-  if (!rawEpisode && !sankaSamehadakuEmbed) {
+  // Fallback film ke Zona Cinema (HLS) — jalan SEBELUM throw, karena untuk
+  // film seperti Broly semua sumber anime gagal (rawEpisode null + Sanka
+  // embed 'No iframe found') tapi Zona Cinema punya HLS-nya.
+  const animeIdEarly = animeIdFromEpisode(rawEpisode || { title: sankaSamehadaku.title }, episodeId);
+  const zonaEarly = !rawEpisode && !sankaSamehadakuEmbed ? await fetchZonaCinemaEmbed(animeIdEarly) : { url: null as string | null, title: '' };
+  if (!rawEpisode && !sankaSamehadakuEmbed && !zonaEarly.url) {
     throw new Error("Gagal mengambil data episode anime");
   }
   const raw: RawEpisode = rawEpisode || { title: sankaSamehadaku.title };
@@ -216,7 +290,7 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // memutar. Cari via judul + nomor episode; gagal = perilaku lama.
   const sankaEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, textValue(raw.title)));
   const rawEmbed = isUsableEmbed(raw.defaultStreamingUrl) ? raw.defaultStreamingUrl : isUsableEmbed(raw.defaultEmbed) ? raw.defaultEmbed : '';
-  const defaultStreamingUrl = sankaEmbed || rawEmbed || embedList[0] || '';
+  const defaultStreamingUrl = sankaEmbed || rawEmbed || embedList[0] || zonaEarly.url || '';
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
@@ -240,6 +314,14 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
               {
                 title: 'Sanka',
                 serverList: [{ title: 'Server Sanka', serverId: sankaEmbed, href: sankaEmbed }],
+              },
+            ]
+          : []),
+        ...(zonaEarly.url
+          ? [
+              {
+                title: 'Zona Cinema',
+                serverList: [{ title: 'Server Zona Cinema', serverId: zonaEarly.url, href: zonaEarly.url }],
               },
             ]
           : []),
