@@ -162,7 +162,7 @@ function zonaCinemaSlug(animeSlug: string, year: string): string {
 
 // Fallback film ke Zona Cinema (HLS). Kembalikan URL HLS absolut atau null.
 // Dipanggil hanya kalau semua sumber anime gagal memberi embed yang layak.
-async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | null; title: string }> {
+export async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | null; title: string }> {
   try {
     // Detail Sanka pakai slug ASLI (dengan '-movie', cuma hapus -subindo);
     // cleanSlug (tanpa '-movie') bikin detail 404 -> tahun kosong.
