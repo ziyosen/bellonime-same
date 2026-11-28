@@ -117,6 +117,30 @@ const ZONA_SLUG_ALIASES: Record<string, string> = {
   'kimetsu-no-yaiba': 'demon-slayer',
 };
 
+// Override slug Zona Cinema LENGKAP (dengan tahun) dari temuan Hermes
+// (gateway, terverifikasi /play status:true dari VM). Dicoba PALING DULU.
+// Kunci = animeId Sanka, dinormalisasi saat lookup (buang -index/-movie/
+// -subindo) karena episodeId dan animeId bisa beda suffix.
+const ZONA_SLUG_OVERRIDES: Record<string, string> = {
+  'black-clover-mahou-tei-no-ken': 'black-clover-sword-of-the-wizard-king-2023',
+  'boku-no-hero-academia-the-movie-4': 'my-hero-academia-youre-next-2024',
+  'chainsaw-man-reze-hen-index': 'chainsaw-man-the-movie-reze-arc-2025',
+  'kimetsu-no-yaiba-the-movie-infinity-castle-part-1-akaza-returns': 'demon-slayer-kimetsu-no-yaiba-infinity-castle-2025',
+  'kimitachi-wa-dou-ikiru-ka': 'the-boy-and-the-heron-2023',
+  'tensei-shitara-slime-datta-ken-movie-2-soukai-no-namida-hen': 'that-time-i-got-reincarnated-as-a-slime-the-movie-tears-of-the-azure-sea-2026',
+  'assassination-classroom-the-movie-our-time': 'assassination-classroom-2015',
+};
+
+function normalizeOverrideKey(slug: string): string {
+  return slug
+    .toLowerCase()
+    .replace(/-subindo$/i, '')
+    .replace(/-subtitle-indonesia$/i, '')
+    .replace(/-episode-movie$/i, '')
+    .replace(/-index$/i, '')
+    .replace(/-movie$/i, '');
+}
+
 // Bersihkan slug anime jadi slug dasar film. '-movie' bisa di tengah
 // (dragon-ball-super-MOVIE-broly) maupun di akhir, jadi hapus segmennya
 // di mana pun ia muncul, lalu rapikan tanda hubung ganda.
@@ -183,10 +207,18 @@ export async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: st
     } catch {
       year = '';
     }
-    // Kandidat slug: (1) dari animeId (judul Jepang) + tahun, (2) dari
-    // judul Inggris + tahun (Zona pakai judul Inggris: demon-slayer-...,
-    // suzume-...). Coba berurutan, pakai yang pertama status:true.
+    // Kandidat slug: (0) override Hermes (slug Zona lengkap, terverifikasi),
+    // (1) dari animeId (judul Jepang) + tahun, (2) dari judul Inggris +
+    // tahun (Zona pakai judul Inggris: demon-slayer-..., suzume-...).
+    // Coba berurutan, pakai yang pertama status:true.
     const candidates: string[] = [];
+    const normKey = normalizeOverrideKey(detailSlug);
+    for (const [key, val] of Object.entries(ZONA_SLUG_OVERRIDES)) {
+      if (normalizeOverrideKey(key) === normKey) {
+        candidates.push(val);
+        break;
+      }
+    }
     const slugJp = zonaCinemaSlug(animeSlug, year);
     if (slugJp) candidates.push(slugJp);
     const engSlug = english ? englishTitleSlug(english) : '';
