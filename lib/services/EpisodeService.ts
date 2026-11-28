@@ -197,6 +197,7 @@ async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | 
     if (slugEnNoThe && slugEnNoThe !== slugJp && slugEnNoThe !== slugEn) candidates.push(slugEnNoThe);
     for (const slug of candidates) {
       try {
+        if (process.env.DEBUG_EPISODE) console.log('[dbg-zona] try', slug);
         const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
           headers: { Accept: 'application/json' },
           cache: 'no-store',
@@ -333,6 +334,18 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
         detail = await sankaJson(`/samehadaku/anime/${encodeURIComponent(variant)}`);
         if ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList?.length) break;
         detail = null;
+      }
+      // Fallback terakhir: search by judul → kandidat type Movie paling mirip
+      // (kasus slug beda total: wajik 'chainsaw-man-movie-reze-hen' = Sanka
+      // 'chainsaw-man-reze-hen'). Pakai token-overlap, jangan prefix.
+      if (!detail) {
+        // Alias manual yang terverifikasi (Sanka search 500 kalau query >2
+        // kata, jadi search tidak andal untuk judul panjang).
+        const MOVIE_SLUG_ALIASES: Record<string, string> = {
+          'chainsaw-man-movie-reze-hen': 'chainsaw-man-reze-hen',
+        };
+        const alias = MOVIE_SLUG_ALIASES[episodeId];
+        if (alias) detail = await sankaJson(`/samehadaku/anime/${encodeURIComponent(alias)}`);
       }
       if (process.env.DEBUG_EPISODE) console.log('[dbg-rse] detail=', detail ? 'ok' : 'null');
       const eps = ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList || []) as SankaEpisodeItem[];
