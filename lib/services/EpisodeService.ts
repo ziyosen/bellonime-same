@@ -321,7 +321,9 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
     if (epNo === null) {
       const direct = await fetchSankaSamehadakuEpisode(episodeId);
       if (direct.url) return direct.url;
-      const detail = await sankaJson(`/anime/${encodeURIComponent(episodeId)}`);
+      // Detail: /anime/samehadaku/anime/:slug (SANKA_BASE sudah termasuk
+      // /anime; path tanpa 'samehadaku' ditolak API: "Plana AI Detector").
+      const detail = await sankaJson(`/samehadaku/anime/${encodeURIComponent(episodeId)}`);
       const eps = ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList || []) as SankaEpisodeItem[];
       const sankaEpId = eps[0]?.episodeId;
       if (!sankaEpId) return null;
