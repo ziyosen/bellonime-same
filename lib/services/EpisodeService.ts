@@ -82,6 +82,10 @@ function isUsableEmbed(url: unknown): url is string {
   if (!/^https?:\/\//.test(u)) return false;
   const low = u.toLowerCase();
   if (low.includes('no iframe found') || low.includes('not found') || low.includes('data tidak ditemukan')) return false;
+  // Blogger video.g mati (400) / 'This embed is not allowed on this
+  // website' di domain animeku; upbolt.to menolak framing. Keduanya bukan
+  // embed yang bisa diputar — jangan dipakai sebagai default.
+  if (low.includes('blogger.com/video.g') || low.includes('upbolt.to')) return false;
   return true;
 }
 
@@ -159,19 +163,53 @@ async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | 
   }
 }
 
-async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: string | null; title: string }> {
+type SankaServerQuality = { title?: string; serverList?: { title?: string; serverId?: string; href?: string }[] };
+
+async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: string | null; title: string; server?: { qualities?: SankaServerQuality[] } }> {
   try {
     const res = await fetch(`${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(episodeId)}`, {
       headers: API_HEADERS,
       cache: 'no-store',
     });
     if (!res.ok) return { url: null, title: '' };
-    const data = ((await res.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string; title?: string } }).data;
+    const data = ((await res.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string; title?: string; server?: { qualities?: SankaServerQuality[] } } }).data;
     const url = data?.defaultStreamingUrl || data?.defaultEmbed || '';
-    return { url: isUsableEmbed(url) ? url : null, title: textValue(data?.title) };
+    return { url: isUsableEmbed(url) ? url : null, title: textValue(data?.title), server: data?.server };
   } catch {
     return { url: null, title: '' };
   }
+}
+
+// Resolve server Sanka pertama yang BUKAN Blogger menjadi URL embed yang
+// bisa diputar (utamakan Mega/Krakenfiles/wibufile/filedon). Dipakai kalau
+// default embed episode adalah Blogger (mati) tapi daftar server Sanka
+// punya alternatif hidup.
+async function resolveSankaServerUrl(qualities: SankaServerQuality[] | undefined): Promise<string | null> {
+  if (!qualities?.length) return null;
+  const prefer = ['mega', 'kraken', 'wibufile', 'filedon', 'desustream', 'blogspot'];
+  const flat: { title: string; serverId: string }[] = [];
+  for (const q of qualities) {
+    for (const srv of q.serverList || []) {
+      const id = srv.serverId || srv.href || '';
+      if (id) flat.push({ title: srv.title || '', serverId: id });
+    }
+  }
+  flat.sort((a, b) => {
+    const pa = prefer.findIndex((p) => a.title.toLowerCase().includes(p));
+    const pb = prefer.findIndex((p) => b.title.toLowerCase().includes(p));
+    return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
+  });
+  for (const { serverId } of flat) {
+    if (/^https?:\/\//.test(serverId) && isUsableEmbed(serverId)) return serverId;
+    if (/^https?:\/\//.test(serverId)) continue;
+    try {
+      const url = await getServerUrl(serverId);
+      if (isUsableEmbed(url)) return url;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 
@@ -290,7 +328,10 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // memutar. Cari via judul + nomor episode; gagal = perilaku lama.
   const sankaEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, textValue(raw.title)));
   const rawEmbed = isUsableEmbed(raw.defaultStreamingUrl) ? raw.defaultStreamingUrl : isUsableEmbed(raw.defaultEmbed) ? raw.defaultEmbed : '';
-  const defaultStreamingUrl = sankaEmbed || rawEmbed || embedList[0] || zonaEarly.url || '';
+  // Kalau default masih kosong / hanya Blogger (ditolak isUsableEmbed),
+  // resolve server Sanka (Mega/Krakenfiles/...) jadi embed default.
+  const sankaServerUrl = !sankaEmbed && !rawEmbed && !embedList[0] ? await resolveSankaServerUrl(sankaSamehadaku.server?.qualities) : null;
+  const defaultStreamingUrl = sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaEarly.url || '';
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
@@ -316,7 +357,16 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
                 serverList: [{ title: 'Server Sanka', serverId: sankaEmbed, href: sankaEmbed }],
               },
             ]
-          : []),
+          : (sankaSamehadaku.server?.qualities || [])
+              .map((q: SankaServerQuality) => ({
+                title: q.title || 'Sanka',
+                serverList: (q.serverList || []).map((srv) => ({
+                  title: srv.title || 'Server',
+                  serverId: srv.serverId || srv.href || '',
+                  href: srv.href || srv.serverId || '',
+                })),
+              }))
+              .filter((q: { serverList: unknown[] }) => q.serverList.length)),
         ...(zonaEarly.url
           ? [
               {
