@@ -269,13 +269,34 @@ async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: st
   }
 }
 
+async function isMegaAlive(url: string): Promise<boolean> {
+  const m = url.match(/mega\.nz\/embed\/([^#/?]+)/i);
+  if (!m) return true;
+  try {
+    const res = await fetch('https://g.api.mega.co.nz/cs?id=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([{ a: 'g', p: m[1] }]),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return true;
+    const data = (await res.json()) as unknown;
+    if (typeof data === 'number') return data !== -6;
+    if (Array.isArray(data)) return data[0] !== -6;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 // Resolve server Sanka pertama yang BUKAN Blogger menjadi URL embed yang
-// bisa diputar (utamakan Mega/Krakenfiles/wibufile/filedon). Dipakai kalau
+// bisa diputar (utamakan Wibufile Premium/Krakenfiles, lalu Mega yang filenya
+// masih hidup — Mega mati di-skip via isMegaAlive). Dipakai kalau
 // default embed episode adalah Blogger (mati) tapi daftar server Sanka
 // punya alternatif hidup.
 async function resolveSankaServerUrl(qualities: SankaServerQuality[] | undefined): Promise<string | null> {
   if (!qualities?.length) return null;
-  const prefer = ['mega', 'kraken', 'wibufile', 'filedon', 'desustream', 'blogspot'];
+  const prefer = ['wibufile', 'premium', 'kraken', 'mega', 'filedon', 'desustream', 'blogspot'];
   const flat: { title: string; serverId: string }[] = [];
   for (const q of qualities) {
     for (const srv of q.serverList || []) {
@@ -289,11 +310,18 @@ async function resolveSankaServerUrl(qualities: SankaServerQuality[] | undefined
     return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
   });
   for (const { serverId } of flat) {
-    if (/^https?:\/\//.test(serverId) && isUsableEmbed(serverId)) return serverId;
-    if (/^https?:\/\//.test(serverId)) continue;
+    if (/^https?:\/\//.test(serverId)) {
+      if (!isUsableEmbed(serverId)) continue;
+      // Mega: file bisa mati tanpa sinyal (embed tetap 200) — cek via API,
+      // kalau mati skip ke server berikutnya (Wibufile Premium dkk).
+      if (/mega\.nz\/embed\//i.test(serverId) && !(await isMegaAlive(serverId))) continue;
+      return serverId;
+    }
     try {
       const url = await getServerUrl(serverId);
-      if (isUsableEmbed(url)) return url;
+      if (!isUsableEmbed(url)) continue;
+      if (/mega\.nz\/embed\//i.test(url) && !(await isMegaAlive(url))) continue;
+      return url;
     } catch {
       continue;
     }
