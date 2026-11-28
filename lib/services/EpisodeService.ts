@@ -320,16 +320,30 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
     // kadang menyimpan film tanpa post episode (mis. Tensei Slime Movie 2).
     if (epNo === null) {
       const direct = await fetchSankaSamehadakuEpisode(episodeId);
+      if (process.env.DEBUG_EPISODE) console.log('[dbg-rse] direct=', direct.url);
       if (direct.url) return direct.url;
       // Detail: /anime/samehadaku/anime/:slug (SANKA_BASE sudah termasuk
       // /anime; path tanpa 'samehadaku' ditolak API: "Plana AI Detector").
-      const detail = await sankaJson(`/samehadaku/anime/${encodeURIComponent(episodeId)}`);
+      // Coba beberapa varian slug: apa adanya, tanpa akhiran -subtitle-indonesia,
+      // dan + '-movie' (wajik 'chainsaw-man-movie-reze-hen' = Sanka
+      // 'chainsaw-man-reze-hen-movie').
+      const slugVariants = [episodeId, episodeId.replace(/-subtitle-indonesia$/i, ''), `${episodeId}-movie`];
+      let detail: Record<string, unknown> | null = null;
+      for (const variant of slugVariants) {
+        detail = await sankaJson(`/samehadaku/anime/${encodeURIComponent(variant)}`);
+        if ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList?.length) break;
+        detail = null;
+      }
+      if (process.env.DEBUG_EPISODE) console.log('[dbg-rse] detail=', detail ? 'ok' : 'null');
       const eps = ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList || []) as SankaEpisodeItem[];
       const sankaEpId = eps[0]?.episodeId;
       if (!sankaEpId) return null;
-      const ep = await sankaJson(`/episode/${encodeURIComponent(sankaEpId)}`);
-      const data = ep?.data as { defaultStreamingUrl?: string; defaultEmbed?: string } | undefined;
-      const url = data?.defaultStreamingUrl || data?.defaultEmbed || '';
+      // Episode endpoint wajib di bawah /anime/samehadaku/ — path /anime/episode/
+      // (via sankaJson) balas 200 tapi datanya kosong.
+      const epUrl = `${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(sankaEpId)}`;
+      const epRes = await fetch(epUrl, { headers: API_HEADERS, cache: 'no-store' });
+      const epData = epRes.ok ? ((await epRes.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string } }).data : undefined;
+      const url = epData?.defaultStreamingUrl || epData?.defaultEmbed || '';
       return /^https?:\/\//.test(url) ? url : null;
     }
     const slug = animeSlugFromEpisodeId(episodeId);
@@ -388,6 +402,7 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // pengecekan throw — kalau tidak, film tanpa post episode (Ansatsu dll.)
   // langsung "Gagal memuat" padahal Sanka punya streamnya.
   const sankaMovieEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, ''));
+  if (process.env.DEBUG_EPISODE) console.log('[dbg]', episodeId, 'raw=', !!rawEpisode, 'sankaDirect=', sankaSamehadakuEmbed, 'sankaMovie=', sankaMovieEmbed);
   // Fallback film ke Zona Cinema (HLS) — jalan SEBELUM throw, karena untuk
   // film seperti Broly semua sumber anime gagal (rawEpisode null + Sanka
   // embed 'No iframe found') tapi Zona Cinema punya HLS-nya.
