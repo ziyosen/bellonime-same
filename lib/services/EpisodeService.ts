@@ -391,6 +391,12 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   if (!rawEpisode && !sankaSamehadakuEmbed && !zonaEarly.url) {
     throw new Error("Gagal mengambil data episode anime");
   }
+  // FILM: embed Sanka (terutama Mega) bisa mati tanpa sinyal server-side
+  // (Haikyuu: "File is no longer available..."), sementara HLS Zona Cinema
+  // terverifikasi benar-benar bisa diputar. Untuk episode film (tanpa nomor
+  // episode), cek Zona DULUAN dan jadikan default kalau ada; Sanka cadangan.
+  const isMovieEp = episodeNumberFromId(episodeId) === null;
+  const zonaMovie = isMovieEp && !zonaEarly.url ? await fetchZonaCinemaEmbed(animeIdEarly) : zonaEarly;
   const raw: RawEpisode = rawEpisode || { title: sankaSamehadaku.title };
   const embedList = (raw.embedList || []).filter((url) => isUsableEmbed(url));
   // Fallback Sanka: embed Samehadaku (Blogger) sering mati (400) dan upbolt
@@ -401,7 +407,8 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // Kalau default masih kosong / hanya Blogger (ditolak isUsableEmbed),
   // resolve server Sanka (Mega/Krakenfiles/...) jadi embed default.
   const sankaServerUrl = !sankaEmbed && !rawEmbed && !embedList[0] ? await resolveSankaServerUrl(sankaSamehadaku.server?.qualities) : null;
-  const defaultStreamingUrl = sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaEarly.url || '';
+  const zonaUrl = zonaMovie.url || zonaEarly.url || '';
+  const defaultStreamingUrl = (isMovieEp && zonaUrl) ? zonaUrl : (sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaUrl || '');
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
@@ -437,11 +444,11 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
                 })),
               }))
               .filter((q: { serverList: unknown[] }) => q.serverList.length)),
-        ...(zonaEarly.url
+        ...(zonaUrl
           ? [
               {
                 title: 'Zona Cinema',
-                serverList: [{ title: 'Server Zona Cinema', serverId: zonaEarly.url, href: zonaEarly.url }],
+                serverList: [{ title: 'Server Zona Cinema', serverId: zonaUrl, href: zonaUrl }],
               },
             ]
           : []),

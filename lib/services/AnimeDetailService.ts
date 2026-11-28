@@ -17,6 +17,24 @@ function textValue(value: unknown): string {
   return '';
 }
 
+// Genre dari sumber (terutama Wajik Samehadaku) sering dobel-dobel dan
+// berlebih: Haikyuu movie dikembalikan 99 genre (School/Shounen/Sports/
+// Action/Fantasy berulang 3-4x) karena genre banyak anime digabung tanpa
+// dedupe. Rapikan: unik by genreId (case-insensitive, urutan pertama
+// dipertahankan) + maks 12 genre — anime umumnya <10 genre.
+function cleanGenreList(list: AnimeDetail['genreList'] | undefined): AnimeDetail['genreList'] {
+  const seen = new Set<string>();
+  const out: AnimeDetail['genreList'] = [];
+  for (const g of list || []) {
+    const key = (g.genreId || g.title || '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(g);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 function listValue(value: unknown): string[] {
   if (Array.isArray(value)) return value.map((item) => textValue(item)).filter(Boolean);
   const text = textValue(value);
@@ -122,7 +140,7 @@ export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
       paragraphs,
       connections: raw.synopsis?.connections || [],
     },
-    genreList: raw.genreList || [],
+    genreList: cleanGenreList(raw.genreList),
     batchList: raw.batchList || [],
     episodeList,
   };
