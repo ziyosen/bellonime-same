@@ -71,6 +71,41 @@ async function fetchEpisode(source: 'samehadaku' | 'animekiid' | 'sanka', episod
 
 const SANKA_BASE = 'https://www.sankavollerei.web.id/anime';
 
+const SANKA_SAMEHADAKU_BASE = 'https://www.sankavollerei.web.id/anime/samehadaku';
+
+// URL embed yang benar-benar bisa diputar. Sanka kadang mengembalikan string
+// harfiah seperti "No iframe found" sebagai defaultStreamingUrl — itu bukan
+// URL dan tidak boleh dipakai sebagai sumber video.
+function isUsableEmbed(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  const u = url.trim();
+  if (!/^https?:\/\//.test(u)) return false;
+  const low = u.toLowerCase();
+  if (low.includes('no iframe found') || low.includes('not found') || low.includes('data tidak ditemukan')) return false;
+  return true;
+}
+
+// Ambil episode langsung dari Sanka Samehadaku (jalur film movie).
+// Episode film ber-ID `{slug}-episode-movie` / `{slug}-movie` (tanpa angka)
+// hanya ada di sini, bukan di /anime/episode/{id} (404) maupun
+// Samehadaku/Wajik (404/embed mati). Kembalikan URL + judul (judul dipakai
+// kalau detail Samehadaku/Wajik tidak ada, supaya judul film tidak kosong).
+async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: string | null; title: string }> {
+  try {
+    const res = await fetch(`${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(episodeId)}`, {
+      headers: API_HEADERS,
+      cache: 'no-store',
+    });
+    if (!res.ok) return { url: null, title: '' };
+    const data = ((await res.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string; title?: string } }).data;
+    const url = data?.defaultStreamingUrl || data?.defaultEmbed || '';
+    return { url: isUsableEmbed(url) ? url : null, title: textValue(data?.title) };
+  } catch {
+    return { url: null, title: '' };
+  }
+}
+
+
 async function sankaJson(path: string): Promise<Record<string, unknown> | null> {
   try {
     const res = await fetch(`${SANKA_BASE}${path}`, {
@@ -116,7 +151,10 @@ function pickSankaAnime(list: SankaAnime[], slug: string, extraWords: string[] =
 async function resolveSankaEmbed(episodeId: string, title: string): Promise<string | null> {
   try {
     const epNo = episodeNumberFromId(episodeId);
-    if (epNo === null) return null;
+    // FILM MOVIE: ID berakhiran -episode-movie (tanpa angka). Jangan return
+    // null — film hanya punya 1 episode dan Sanka Samehadaku menyediakannya
+    // langsung by episodeId (tanpa perlu search by judul/nomor).
+    if (epNo === null) return (await fetchSankaSamehadakuEpisode(episodeId)).url;
     const slug = animeSlugFromEpisodeId(episodeId);
     // Judul bersih (tanpa "Episode N ..." / "Subtitle Indonesia") untuk
     // pencarian cadangan: slug episode kadang berupa singkatan (mis.
@@ -162,16 +200,23 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
 
 export async function getEpisodeData(episodeId: string): Promise<Episode> {
   const rawEpisode = (await fetchEpisode('samehadaku', episodeId)) || (await fetchEpisode('animekiid', episodeId)) || (await fetchEpisode('sanka', episodeId));
-  if (!rawEpisode) {
+  // Jalur film: Samehadaku/Wajik sering 404 atau embed Blogger-nya mati,
+  // dan fetchEpisode('sanka') pakai path /anime/episode (404 untuk konten
+  // Samehadaku-mirror). Coba Sanka Samehadaku langsung — di sinilah embed
+  // film (filedon/mega/biji) berada.
+  const sankaSamehadaku = await fetchSankaSamehadakuEpisode(episodeId);
+  const sankaSamehadakuEmbed = sankaSamehadaku.url;
+  if (!rawEpisode && !sankaSamehadakuEmbed) {
     throw new Error("Gagal mengambil data episode anime");
   }
-  const raw = rawEpisode;
-  const embedList = (raw.embedList || []).filter((url) => typeof url === 'string' && /^https?:\/\//.test(url));
+  const raw: RawEpisode = rawEpisode || { title: sankaSamehadaku.title };
+  const embedList = (raw.embedList || []).filter((url) => isUsableEmbed(url));
   // Fallback Sanka: embed Samehadaku (Blogger) sering mati (400) dan upbolt
   // ditolak iframe-nya; Sanka menyediakan embed desustream yang terbukti
   // memutar. Cari via judul + nomor episode; gagal = perilaku lama.
-  const sankaEmbed = await resolveSankaEmbed(episodeId, textValue(raw.title));
-  const defaultStreamingUrl = sankaEmbed || raw.defaultStreamingUrl || raw.defaultEmbed || embedList[0] || '';
+  const sankaEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, textValue(raw.title)));
+  const rawEmbed = isUsableEmbed(raw.defaultStreamingUrl) ? raw.defaultStreamingUrl : isUsableEmbed(raw.defaultEmbed) ? raw.defaultEmbed : '';
+  const defaultStreamingUrl = sankaEmbed || rawEmbed || embedList[0] || '';
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
