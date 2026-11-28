@@ -31,7 +31,7 @@ export default function PopulerSection() {
         <h2 className="text-lg font-extrabold tracking-tight text-white sm:text-xl">Populer</h2>
         <Link
           href="/komik/popular"
-          className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-cyan-300 hover:text-cyan-200"
+          className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300"
         >
           SEMUA <ChevronRight size={14} />
         </Link>
