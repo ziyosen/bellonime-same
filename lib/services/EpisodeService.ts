@@ -104,17 +104,42 @@ function yearFromAired(aired: unknown): string {
   return m ? m[0] : '';
 }
 
+// Alias judul Jepang -> Inggris (Zona Cinema pakai judul Inggris).
+// Kasus terverifikasi: Kimetsu no Yaiba -> Demon Slayer (Mugen Train).
+const ZONA_SLUG_ALIASES: Record<string, string> = {
+  'kimetsu-no-yaiba': 'demon-slayer',
+};
+
 // Bersihkan slug anime jadi slug dasar film. '-movie' bisa di tengah
 // (dragon-ball-super-MOVIE-broly) maupun di akhir, jadi hapus segmennya
 // di mana pun ia muncul, lalu rapikan tanda hubung ganda.
 function cleanAnimeSlug(animeSlug: string): string {
-  return animeSlug
+  // Terapkan alias Jepang -> Inggris dulu (mis. kimetsu-no-yaiba ->
+  // demon-slayer) supaya slug Zona Cinema cocok.
+  let aliased = animeSlug;
+  for (const [jp, en] of Object.entries(ZONA_SLUG_ALIASES)) {
+    aliased = aliased.replace(new RegExp(jp, 'gi'), en);
+  }
+  return aliased
     .replace(/-subindo$/i, '')
     .replace(/-subtitle-indonesia$/i, '')
     .replace(/-episode-movie$/i, '')
     .replace(/-movie(?=-|$)/gi, '')
     .replace(/--+/g, '-')
     .replace(/^-|-$/g, '');
+}
+
+// Slug dari judul Inggris Sanka (mis. 'Demon Slayer: Kimetsu no Yaiba -
+// The Movie: Mugen Train' -> demon-slayer-mugen-train). Hapus kata umum
+// ('the movie', 'kimetsu no yaiba', 'part N') + tanda baca.
+function englishTitleSlug(english: string): string {
+  const stop = new Set(['the', 'movie', 'kimetsu', 'no', 'yaiba', 'part', 'a', 'an', 'of', 'and', 'to']);
+  const words = english
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !stop.has(w) && !/^\d+$/.test(w) && w !== '-');
+  return words.join('-');
 }
 
 // Slug Zona Cinema: slug dasar + tahun. Mis. dragon-ball-super-movie-broly
@@ -131,33 +156,50 @@ async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | 
     // Detail Sanka pakai slug ASLI (dengan '-movie', cuma hapus -subindo);
     // cleanSlug (tanpa '-movie') bikin detail 404 -> tahun kosong.
     const detailSlug = animeSlug.replace(/-subindo$/i, '').replace(/-subtitle-indonesia$/i, '');
-    // Tahun dari detail Sanka (aired).
+    // Tahun + judul Inggris dari detail Sanka (aired, english).
     let year = '';
+    let english = '';
     try {
       const det = await fetch(`${SANKA_SAMEHADAKU_BASE}/anime/${encodeURIComponent(detailSlug)}`, {
         headers: API_HEADERS,
         cache: 'no-store',
       });
       if (det.ok) {
-        const data = ((await det.json()) as { data?: { aired?: string } }).data;
+        const data = ((await det.json()) as { data?: { aired?: string; english?: string } }).data;
         year = yearFromAired(data?.aired);
+        english = textValue(data?.english);
       }
     } catch {
       year = '';
     }
-    const slug = zonaCinemaSlug(animeSlug, year);
-    const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    if (!res.ok) return { url: null, title: '' };
-    const play = (await res.json()) as { status?: boolean; hls?: string; direct?: string; title?: string };
-    if (!play?.status) return { url: null, title: '' };
-    const hls = play.hls || '';
-    if (!hls) return { url: null, title: '' };
-    // `hls` dari Zona Cinema berupa path relatif (/hls?u=...) — absolutkan.
-    const url = hls.startsWith('http') ? hls : `${ZONA_CINEMA_PUBLIC}${hls}`;
-    return { url, title: textValue(play.title) };
+    // Kandidat slug: (1) dari animeId (judul Jepang) + tahun, (2) dari
+    // judul Inggris + tahun (Zona pakai judul Inggris: demon-slayer-...,
+    // suzume-...). Coba berurutan, pakai yang pertama status:true.
+    const candidates: string[] = [];
+    const slugJp = zonaCinemaSlug(animeSlug, year);
+    if (slugJp) candidates.push(slugJp);
+    const engSlug = english ? englishTitleSlug(english) : '';
+    const slugEn = engSlug ? (year ? `${engSlug}-${year}` : engSlug) : '';
+    if (slugEn && slugEn !== slugJp) candidates.push(slugEn);
+    for (const slug of candidates) {
+      try {
+        const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (!res.ok) continue;
+        const play = (await res.json()) as { status?: boolean; hls?: string; direct?: string; title?: string };
+        if (!play?.status) continue;
+        const hls = play.hls || '';
+        if (!hls) continue;
+        // `hls` dari Zona Cinema berupa path relatif (/hls?u=...) — absolutkan.
+        const url = hls.startsWith('http') ? hls : `${ZONA_CINEMA_PUBLIC}${hls}`;
+        return { url, title: textValue(play.title) };
+      } catch {
+        continue;
+      }
+    }
+    return { url: null, title: '' };
   } catch {
     return { url: null, title: '' };
   }

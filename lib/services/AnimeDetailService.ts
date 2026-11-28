@@ -78,6 +78,21 @@ export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
     href: textValue(episode.href),
     samehadakuUrl: textValue(episode.samehadakuUrl),
   }));
+  // FILM MOVIE tanpa episodeList: sumber (Wajik/Sanka) tidak mengembalikan
+  // episode, jadi halaman detail tidak punya episode untuk diklik — padahal
+  // video filmnya sering ada di Sanka/Zona Cinema. Sintesis 1 episode film
+  // (episodeId `{animeId}-subindo`); halaman episode memakai fallback
+  // Sanka/Zona Cinema yang sudah ada untuk mencari videonya.
+  const type = textValue(raw.type);
+  if (!episodeList.length && type.toLowerCase() === 'movie') {
+    const epId = `${animeId}-subindo`;
+    episodeList.push({
+      title: textValue(raw.title) || animeId,
+      episodeId: epId,
+      href: `/samehadaku/episode/${epId}`,
+      samehadakuUrl: '',
+    });
+  }
   const paragraphs = Array.isArray(raw.synopsis?.paragraphs)
     ? raw.synopsis.paragraphs.join('\n\n')
     : textValue(raw.synopsis?.paragraphs);
