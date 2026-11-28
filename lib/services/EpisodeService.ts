@@ -94,7 +94,10 @@ function isUsableEmbed(url: unknown): url is string {
 // hanya ada di sini, bukan di /anime/episode/{id} (404) maupun
 // Samehadaku/Wajik (404/embed mati). Kembalikan URL + judul (judul dipakai
 // kalau detail Samehadaku/Wajik tidak ada, supaya judul film tidak kosong).
-const ZONA_CINEMA_BASE = 'http://127.0.0.1:3000';
+// Zona Cinema: di VPS engine lokal 127.0.0.1:3000; di Vercel tidak ada engine
+// lokal → pakai domain publik. Tanpa ini fallback Zona selalu gagal di
+// produksi (ECONNREFUSED) dan film yang tertutup Zona jadi "tidak ditemukan".
+const ZONA_CINEMA_BASE = process.env.VERCEL ? 'https://zone-cinema.xinquins.de5.net' : 'http://127.0.0.1:3000';
 const ZONA_CINEMA_PUBLIC = 'https://zone-cinema.xinquins.de5.net';
 
 // Tahun dari Sanka detail `aired` (mis. 'Dec 14, 2018' -> 2018).
