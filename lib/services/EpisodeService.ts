@@ -85,7 +85,11 @@ function isUsableEmbed(url: unknown): url is string {
   // Blogger video.g mati (400) / 'This embed is not allowed on this
   // website' di domain animeku; upbolt.to menolak framing. Keduanya bukan
   // embed yang bisa diputar — jangan dipakai sebagai default.
-  if (low.includes('blogger.com/video.g') || low.includes('upbolt.to')) return false;
+  // Proxy Sanka biji.sankavollerei.web.id juga ditolak: 403 dari VM dan
+  // Haikyuu movie (embed proxy wibufile) tidak bisa diputar di HP Bos —
+  // daftar server Sanka (Mega/Krakenfiles/...) adalah alternatif yang
+  // lebih bisa diandalkan dan dipakai sebagai default gantinya.
+  if (low.includes('blogger.com/video.g') || low.includes('upbolt.to') || low.includes('biji.sankavollerei.web.id')) return false;
   return true;
 }
 
@@ -135,8 +139,12 @@ function cleanAnimeSlug(animeSlug: string): string {
 // Slug dari judul Inggris Sanka (mis. 'Demon Slayer: Kimetsu no Yaiba -
 // The Movie: Mugen Train' -> demon-slayer-mugen-train). Hapus kata umum
 // ('the movie', 'kimetsu no yaiba', 'part N') + tanda baca.
-function englishTitleSlug(english: string): string {
-  const stop = new Set(['the', 'movie', 'kimetsu', 'no', 'yaiba', 'part', 'a', 'an', 'of', 'and', 'to']);
+function englishTitleSlug(english: string, dropThe = false): string {
+  // 'the' kadang bagian judul (The Dumpster Battle, The First Slam Dunk),
+  // kadang kata pengisi (Demon Slayer 'The Movie'). dropThe=false simpan
+  // 'the', dropThe=true buang 'the' — keduanya dicoba sebagai kandidat.
+  const stop = new Set(['movie', 'kimetsu', 'no', 'yaiba', 'part', 'a', 'an', 'of', 'and', 'to']);
+  if (dropThe) stop.add('the');
   const words = english
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, ' ')
@@ -184,6 +192,9 @@ async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: string | 
     const engSlug = english ? englishTitleSlug(english) : '';
     const slugEn = engSlug ? (year ? `${engSlug}-${year}` : engSlug) : '';
     if (slugEn && slugEn !== slugJp) candidates.push(slugEn);
+    const engSlugNoThe = english ? englishTitleSlug(english, true) : '';
+    const slugEnNoThe = engSlugNoThe ? (year ? `${engSlugNoThe}-${year}` : engSlugNoThe) : '';
+    if (slugEnNoThe && slugEnNoThe !== slugJp && slugEnNoThe !== slugEn) candidates.push(slugEnNoThe);
     for (const slug of candidates) {
       try {
         const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
