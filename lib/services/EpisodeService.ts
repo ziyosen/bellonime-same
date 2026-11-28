@@ -314,10 +314,22 @@ function pickSankaAnime(list: SankaAnime[], slug: string, extraWords: string[] =
 async function resolveSankaEmbed(episodeId: string, title: string): Promise<string | null> {
   try {
     const epNo = episodeNumberFromId(episodeId);
-    // FILM MOVIE: ID berakhiran -episode-movie (tanpa angka). Jangan return
-    // null — film hanya punya 1 episode dan Sanka Samehadaku menyediakannya
-    // langsung by episodeId (tanpa perlu search by judul/nomor).
-    if (epNo === null) return (await fetchSankaSamehadakuEpisode(episodeId)).url;
+    // FILM MOVIE: ID berakhiran -episode-movie (tanpa angka). Coba slug apa
+    // adanya dulu; kalau kosong/404 → detail anime /anime/:slug pakai
+    // episodeList[0].episodeId (kesepakatan Muse x Hermes, 28 Nov). Sanka
+    // kadang menyimpan film tanpa post episode (mis. Tensei Slime Movie 2).
+    if (epNo === null) {
+      const direct = await fetchSankaSamehadakuEpisode(episodeId);
+      if (direct.url) return direct.url;
+      const detail = await sankaJson(`/anime/${encodeURIComponent(episodeId)}`);
+      const eps = ((detail?.data as { episodeList?: SankaEpisodeItem[] } | undefined)?.episodeList || []) as SankaEpisodeItem[];
+      const sankaEpId = eps[0]?.episodeId;
+      if (!sankaEpId) return null;
+      const ep = await sankaJson(`/episode/${encodeURIComponent(sankaEpId)}`);
+      const data = ep?.data as { defaultStreamingUrl?: string; defaultEmbed?: string } | undefined;
+      const url = data?.defaultStreamingUrl || data?.defaultEmbed || '';
+      return /^https?:\/\//.test(url) ? url : null;
+    }
     const slug = animeSlugFromEpisodeId(episodeId);
     // Judul bersih (tanpa "Episode N ..." / "Subtitle Indonesia") untuk
     // pencarian cadangan: slug episode kadang berupa singkatan (mis.
