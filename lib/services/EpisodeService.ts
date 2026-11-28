@@ -383,12 +383,17 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // film (filedon/mega/biji) berada.
   const sankaSamehadaku = await fetchSankaSamehadakuEpisode(episodeId);
   const sankaSamehadakuEmbed = sankaSamehadaku.url;
+  // Fallback detail Sanka untuk movie: kalau episode langsung 404/kosong,
+  // ambil episodeList[0] dari /anime/samehadaku/anime/:slug. HARUS sebelum
+  // pengecekan throw — kalau tidak, film tanpa post episode (Ansatsu dll.)
+  // langsung "Gagal memuat" padahal Sanka punya streamnya.
+  const sankaMovieEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, ''));
   // Fallback film ke Zona Cinema (HLS) — jalan SEBELUM throw, karena untuk
   // film seperti Broly semua sumber anime gagal (rawEpisode null + Sanka
   // embed 'No iframe found') tapi Zona Cinema punya HLS-nya.
   const animeIdEarly = animeIdFromEpisode(rawEpisode || { title: sankaSamehadaku.title }, episodeId);
-  const zonaEarly = !rawEpisode && !sankaSamehadakuEmbed ? await fetchZonaCinemaEmbed(animeIdEarly) : { url: null as string | null, title: '' };
-  if (!rawEpisode && !sankaSamehadakuEmbed && !zonaEarly.url) {
+  const zonaEarly = !rawEpisode && !sankaMovieEmbed ? await fetchZonaCinemaEmbed(animeIdEarly) : { url: null as string | null, title: '' };
+  if (!rawEpisode && !sankaMovieEmbed && !zonaEarly.url) {
     throw new Error("Gagal mengambil data episode anime");
   }
   // FILM: embed Sanka (terutama Mega) bisa mati tanpa sinyal server-side
@@ -402,7 +407,7 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // Fallback Sanka: embed Samehadaku (Blogger) sering mati (400) dan upbolt
   // ditolak iframe-nya; Sanka menyediakan embed desustream yang terbukti
   // memutar. Cari via judul + nomor episode; gagal = perilaku lama.
-  const sankaEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, textValue(raw.title)));
+  const sankaEmbed = sankaMovieEmbed || sankaSamehadakuEmbed;
   const rawEmbed = isUsableEmbed(raw.defaultStreamingUrl) ? raw.defaultStreamingUrl : isUsableEmbed(raw.defaultEmbed) ? raw.defaultEmbed : '';
   // Kalau default masih kosong / hanya Blogger (ditolak isUsableEmbed),
   // resolve server Sanka (Mega/Krakenfiles/...) jadi embed default.
