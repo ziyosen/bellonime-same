@@ -219,6 +219,8 @@ export type WestChapter = {
   title?: string;
   seriesTitle?: string;
   images: string[];
+  prevSlug?: string;
+  nextSlug?: string;
 };
 
 export async function fetchWestChapter(slug: string): Promise<WestChapter> {
@@ -226,11 +228,21 @@ export async function fetchWestChapter(slug: string): Promise<WestChapter> {
   const d = json.data || {};
   const content = (d.content as RawCard | undefined) || {};
   const images = Array.isArray(d.images) ? (d.images as unknown[]).map(String) : [];
+  /* Navigasi prev/next: API kadang membawa bab sebelumnya/berikutnya
+     (prevChapter/nextChapter/prev/next) — pakai bila ada. */
+  const navSlug = (raw: unknown): string | undefined => {
+    if (!raw) return undefined;
+    if (typeof raw === 'string') return raw;
+    const obj = raw as RawCard;
+    return typeof obj.slug === 'string' ? obj.slug : undefined;
+  };
   return {
     number: d.number as number | string | undefined,
     title: content.title ? String(content.title) : undefined,
     seriesTitle: content.title ? String(content.title) : undefined,
     images,
+    prevSlug: navSlug(d.prevChapter ?? d.prev ?? d.previousChapter),
+    nextSlug: navSlug(d.nextChapter ?? d.next),
   };
 }
 

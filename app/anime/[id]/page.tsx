@@ -131,6 +131,14 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
           <StatCard icon={<Star size={20} />} label="Skor" value={anime.score.value} />
         </div>
 
+        {/* Katalog jujur (kesepakatan Muse x Hermes): movie yang belum punya
+            post episode / embed hidup di sumber ditandai, jangan disembunyikan. */}
+        {/^movie$/i.test(anime.type) && anime.episodeList.length === 0 && (
+          <div className="mb-8 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm font-medium text-amber-300">
+            Film ini belum bisa diputar — sumbernya belum menerbitkan halaman pemutar. Mungkin “segera hadir”.
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-10">
           {/* Main Content */}
           <div className="space-y-8">

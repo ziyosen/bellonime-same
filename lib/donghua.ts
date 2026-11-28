@@ -1,5 +1,14 @@
 export const SANKA_BASE = 'https://www.sankavollerei.web.id';
 
+/* Proxy poster via images.weserv.nl — poster Sanka/donghua sering menolak
+   hotlink (403 di <img> langsung); weserv meneruskan dengan referer netral. */
+export function proxyPoster(url: string): string {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('data:')) return clean;
+  return `https://images.weserv.nl/?url=${encodeURIComponent(clean.replace(/^https?:\/\//, ''))}&w=400&output=webp`;
+}
+
 export interface DonghuaCard {
   title: string;
   slug: string;
