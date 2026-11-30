@@ -57,9 +57,12 @@ function slugVariants(animeId: string): string[] {
 async function fetchDetail(source: 'samehadaku' | 'animekiid' | 'sanka', animeId: string): Promise<RawAnimeDetail | null> {
   try {
     const base = source === 'sanka' ? 'https://www.sankavollerei.web.id/anime' : API_BASE_URL;
+    // Timeout 8 dtk (30 Nov 2026): animekiid DNS-mati dan Wajik lambat bikin
+    // halaman detail/episode nunggu puluhan detik; sumber mati harus gagal cepat.
     const response = await fetch(`${base}/${source === 'sanka' ? 'samehadaku' : source}/anime/${animeId}`, {
       headers: API_HEADERS,
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return null;
     const result = await response.json();
@@ -71,19 +74,18 @@ async function fetchDetail(source: 'samehadaku' | 'animekiid' | 'sanka', animeId
 }
 
 export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
+  // 30 Nov 2026: tiga sumber dicoba PARALEL per varian (dulu berurutan —
+  // animekiid DNS-mati bikin halaman detail/episode macet puluhan detik).
+  // Urutan prioritas hasil tetap samehadaku > animekiid > sanka.
   let rawDetail: RawAnimeDetail | null = null;
   for (const variant of slugVariants(animeId)) {
-    rawDetail = await fetchDetail('samehadaku', variant);
+    const [dSamehadaku, dAnimekiid, dSanka] = await Promise.all([
+      fetchDetail('samehadaku', variant),
+      fetchDetail('animekiid', variant),
+      fetchDetail('sanka', variant),
+    ]);
+    rawDetail = dSamehadaku || dAnimekiid || dSanka;
     if (rawDetail) break;
-  }
-  if (!rawDetail) {
-    for (const variant of slugVariants(animeId)) {
-      rawDetail = await fetchDetail('animekiid', variant);
-      if (rawDetail) break;
-    }
-  }
-  if (!rawDetail) {
-    rawDetail = await fetchDetail('sanka', animeId);
   }
   if (!rawDetail) {
     throw new Error('Gagal mengambil detail anime');

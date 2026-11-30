@@ -7,11 +7,21 @@ import EpisodeListMobile from '@/components/episode/EpisodeListMobile';
 import DownloadSection from '@/components/episode/DownloadSection';
 
 // Fungsi untuk SEO
+// 30 Nov 2026: judul metadata diturunkan dari slug episode TANPA fetch —
+// getEpisodeData di sini + di halaman = 2x fetch jaringan (React cache()
+// tidak mendedupe generateMetadata dengan halaman di Next 16), dan untuk
+// film yang lambat itu berarti halaman macet 2x lebih lama. Judul tab jadi
+// versi slug yang dirapikan; judul asli tetap tampil di H1 halaman.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const episode: Episode = await getEpisodeData(id);
-    return { title: `${episode.title} - Animekita` };
+    const title = id
+      .replace(/-subindo$/i, '')
+      .replace(/-subtitle-indonesia$/i, '')
+      .split('-')
+      .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+      .join(' ');
+    return { title: `${title} - Animekita` };
   } catch {
     return { title: 'Episode Tidak Ditemukan' };
   }

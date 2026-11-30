@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { API_BASE_URL, API_HEADERS } from "@/lib/config";
 import type { Episode } from "@/types/anime";
 
@@ -29,9 +30,14 @@ function animeIdFromEpisode(raw: RawEpisode, episodeId: string): string {
   const all = raw.navigation?.all || '';
   const match = all.match(/\/anime\/([^/]+)\/?$/);
   if (match) return decodeURIComponent(match[1]);
+  // 30 Nov 2026: strip sufiks episode film juga (-subindo/-bd/-hdts) —
+  // sebelumnya cuma -episode-N yang di-strip, jadi animeId film tetap
+  // '...-subindo' dan getAnimeDetail fetch slug yang tidak ada (8 dtk timeout).
   return episodeId
     .replace(/-episode-\d+(?:-subtitle-indonesia)?$/i, '')
-    .replace(/-subtitle-indonesia$/i, '');
+    .replace(/-subtitle-indonesia$/i, '')
+    .replace(/-subindo$/i, '')
+    .replace(/-(bd|hdts|hd|hdcam|cam)$/i, '');
 }
 
 function episodeNavItem(url: string | undefined, fallbackTitle: string) {
@@ -56,9 +62,12 @@ async function fetchEpisode(source: 'samehadaku' | 'animekiid' | 'sanka', episod
       source === 'sanka'
         ? `https://www.sankavollerei.web.id/anime/episode/${episodeId}`
         : `${API_BASE_URL}/${source}/episode/${episodeId}`;
+    // Timeout 8 dtk (30 Nov 2026): animekiid DNS-mati dan Wajik lambat bikin
+    // halaman episode nunggu 17-36 dtk; sumber mati harus gagal cepat.
     const response = await fetch(url, {
       headers: API_HEADERS,
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return null;
     const result = await response.json();
@@ -103,10 +112,6 @@ function isUsableEmbed(url: unknown): url is string {
 // produksi (ECONNREFUSED) dan film yang tertutup Zona jadi "tidak ditemukan".
 const ZONA_CINEMA_BASE = process.env.VERCEL ? 'https://zone-cinema.xinquins.de5.net' : 'http://127.0.0.1:3000';
 const ZONA_CINEMA_PUBLIC = 'https://zone-cinema.xinquins.de5.net';
-// Fallback wajik /zona/play/:slug (Muse x Hermes, 29 Nov): urutan = direct
-// Zona dulu, kalau gagal/timeout baru wajik. Timeout guard 8 detik supaya
-// cold start Vercel tidak menggantung halaman episode.
-const WAJIK_ZONA = 'https://wajik-anime-api-murex.vercel.app/zona';
 
 // Tahun dari Sanka detail `aired` (mis. 'Dec 14, 2018' -> 2018).
 function yearFromAired(aired: unknown): string {
@@ -133,6 +138,12 @@ const ZONA_SLUG_OVERRIDES: Record<string, string> = {
   'kimitachi-wa-dou-ikiru-ka': 'the-boy-and-the-heron-2023',
   'tensei-shitara-slime-datta-ken-movie-2-soukai-no-namida-hen': 'that-time-i-got-reincarnated-as-a-slime-the-movie-tears-of-the-azure-sea-2026',
   'assassination-classroom-the-movie-our-time': 'assassination-classroom-2015',
+  // 30 Nov 2026 (Muse): dua film ini punya HLS Zona tapi slug-nya tidak
+  // ketemu lewat kandidat otomatis (Mugen Train: Sanka tanpa episodeList;
+  // Kizuna: server Sanka 500). /play terverifikasi status:true dari VM.
+  'kimetsu-no-yaiba-movie-mugen-train': 'demon-slayer-kimetsu-no-yaiba-the-movie-mugen-train-2020',
+  'digimon-adventure-last-evolution-kizuna': 'digimon-adventure-last-evolution-kizuna-2020',
+  'jujutsu-kaisen-0': 'jujutsu-kaisen-0-2021',
 };
 
 function normalizeOverrideKey(slug: string): string {
@@ -195,6 +206,20 @@ export async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: st
     // Detail Sanka pakai slug ASLI (dengan '-movie', cuma hapus -subindo);
     // cleanSlug (tanpa '-movie') bikin detail 404 -> tahun kosong.
     const detailSlug = animeSlug.replace(/-subindo$/i, '').replace(/-subtitle-indonesia$/i, '');
+    const normKey = normalizeOverrideKey(detailSlug);
+    // 30 Nov 2026 (2): override dicek DULUAN sebelum fetch detail Sanka —
+    // kalau override ada, tahun/judul Inggris tidak dibutuhkan, jadi hemat
+    // satu round-trip Sanka (yang lambat). Detail Sanka hanya diambil kalau
+    // tidak ada override.
+    const candidates: string[] = [];
+    for (const [key, val] of Object.entries(ZONA_SLUG_OVERRIDES)) {
+      if (normalizeOverrideKey(key) === normKey) {
+        candidates.push(val);
+        break;
+      }
+    }
+    const overrideUrl = candidates.length ? await tryZonaPlay(candidates[0]) : null;
+    if (overrideUrl) return overrideUrl;
     // Tahun + judul Inggris dari detail Sanka (aired, english).
     let year = '';
     let english = '';
@@ -202,6 +227,7 @@ export async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: st
       const det = await fetch(`${SANKA_SAMEHADAKU_BASE}/anime/${encodeURIComponent(detailSlug)}`, {
         headers: API_HEADERS,
         cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
       });
       if (det.ok) {
         const data = ((await det.json()) as { data?: { aired?: string; english?: string } }).data;
@@ -211,18 +237,9 @@ export async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: st
     } catch {
       year = '';
     }
-    // Kandidat slug: (0) override Hermes (slug Zona lengkap, terverifikasi),
-    // (1) dari animeId (judul Jepang) + tahun, (2) dari judul Inggris +
-    // tahun (Zona pakai judul Inggris: demon-slayer-..., suzume-...).
+    // Kandidat slug: (1) dari animeId (judul Jepang) + tahun, (2) dari judul
+    // Inggris + tahun (Zona pakai judul Inggris: demon-slayer-..., suzume-...).
     // Coba berurutan, pakai yang pertama status:true.
-    const candidates: string[] = [];
-    const normKey = normalizeOverrideKey(detailSlug);
-    for (const [key, val] of Object.entries(ZONA_SLUG_OVERRIDES)) {
-      if (normalizeOverrideKey(key) === normKey) {
-        candidates.push(val);
-        break;
-      }
-    }
     const slugJp = zonaCinemaSlug(animeSlug, year);
     if (slugJp) candidates.push(slugJp);
     const engSlug = english ? englishTitleSlug(english) : '';
@@ -231,56 +248,35 @@ export async function fetchZonaCinemaEmbed(animeSlug: string): Promise<{ url: st
     const engSlugNoThe = english ? englishTitleSlug(english, true) : '';
     const slugEnNoThe = engSlugNoThe ? (year ? `${engSlugNoThe}-${year}` : engSlugNoThe) : '';
     if (slugEnNoThe && slugEnNoThe !== slugJp && slugEnNoThe !== slugEn) candidates.push(slugEnNoThe);
-    for (const slug of candidates) {
-      // (1) Direct Zona Cinema dulu, dengan timeout 8 dtk (AbortSignal) supaya
-      // engine lambat/cold start tidak menggantung halaman episode.
-      try {
-        if (process.env.DEBUG_EPISODE) console.log('[dbg-zona] try', slug);
-        const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
-        });
-        if (res.ok) {
-          const play = (await res.json()) as { status?: boolean; hls?: string; direct?: string; title?: string };
-          if (play?.status) {
-            const hls = play.hls || '';
-            if (hls) {
-              // `hls` dari Zona Cinema berupa path relatif (/hls?u=...) — absolutkan.
-              const url = hls.startsWith('http') ? hls : `${ZONA_CINEMA_PUBLIC}${hls}`;
-              return { url, title: textValue(play.title) };
-            }
-          }
-        }
-      } catch {
-        // timeout/error → lanjut fallback wajik
-      }
-      // (2) Fallback wajik /zona/play/:slug (HLS absolut). Timeout 8 dtk juga
-      // — cold start Vercel bisa 25 dtk, lebih baik gagal cepat ke kandidat
-      // berikutnya daripada menggantung halaman.
-      try {
-        const res = await fetch(`${WAJIK_ZONA}/play/${encodeURIComponent(slug)}`, {
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
-        });
-        if (res.ok) {
-          const play = (await res.json()) as { status?: boolean; hls?: string; direct?: string; title?: string };
-          if (play?.status) {
-            const hls = play.hls || '';
-            if (hls) {
-              const url = hls.startsWith('http') ? hls : `${WAJIK_ZONA.replace('/zona', '')}${hls}`;
-              return { url, title: textValue(play.title) };
-            }
-          }
-        }
-      } catch {
-        continue;
-      }
+    for (const slug of candidates.slice(1)) {
+      const hit = await tryZonaPlay(slug);
+      if (hit) return hit;
     }
     return { url: null, title: '' };
   } catch {
     return { url: null, title: '' };
+  }
+}
+
+// Satu percobaan /play Zona (timeout 6 dtk — /play yang valid ~2 dtk;
+// kalau gantung, gagal cepat dan lanjut ke kandidat berikut).
+async function tryZonaPlay(slug: string): Promise<{ url: string; title: string } | null> {
+  try {
+    const res = await fetch(`${ZONA_CINEMA_BASE}/movies/${encodeURIComponent(slug)}/play`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const play = (await res.json()) as { status?: boolean; hls?: string; direct?: string; title?: string };
+    if (!play?.status) return null;
+    const hls = play.hls || '';
+    if (!hls) return null;
+    // `hls` dari Zona Cinema berupa path relatif (/hls?u=...) — absolutkan.
+    const url = hls.startsWith('http') ? hls : `${ZONA_CINEMA_PUBLIC}${hls}`;
+    return { url, title: textValue(play.title) };
+  } catch {
+    return null;
   }
 }
 
@@ -291,6 +287,7 @@ async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: st
     const res = await fetch(`${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(episodeId)}`, {
       headers: API_HEADERS,
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return { url: null, title: '' };
     const data = ((await res.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string; title?: string; server?: { qualities?: SankaServerQuality[] } } }).data;
@@ -328,10 +325,7 @@ async function isMegaAlive(url: string): Promise<boolean> {
 // punya alternatif hidup.
 async function resolveSankaServerUrl(qualities: SankaServerQuality[] | undefined): Promise<string | null> {
   if (!qualities?.length) return null;
-  // vidhide & desustream duluan: keduanya bisa di-resolve server-side jadi HLS
-  // (odvidhide → packer-decode; desustream = embed vidhide serupa). Lalu
-  // Wibufile Premium/Krakenfiles, Mega yang masih hidup (isMegaAlive), dst.
-  const prefer = ['vidhide', 'desustream', 'wibufile', 'premium', 'kraken', 'mega', 'filedon', 'blogspot'];
+  const prefer = ['wibufile', 'premium', 'kraken', 'mega', 'filedon', 'desustream', 'blogspot'];
   const flat: { title: string; serverId: string }[] = [];
   for (const q of qualities) {
     for (const srv of q.serverList || []) {
@@ -370,6 +364,7 @@ async function sankaJson(path: string): Promise<Record<string, unknown> | null> 
     const res = await fetch(`${SANKA_BASE}${path}`, {
       headers: API_HEADERS,
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     return (await res.json()) as Record<string, unknown>;
@@ -449,7 +444,7 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
       // Episode endpoint wajib di bawah /anime/samehadaku/ — path /anime/episode/
       // (via sankaJson) balas 200 tapi datanya kosong.
       const epUrl = `${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(sankaEpId)}`;
-      const epRes = await fetch(epUrl, { headers: API_HEADERS, cache: 'no-store' });
+      const epRes = await fetch(epUrl, { headers: API_HEADERS, cache: 'no-store', signal: AbortSignal.timeout(8000) });
       const epData = epRes.ok ? ((await epRes.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string } }).data : undefined;
       const url = epData?.defaultStreamingUrl || epData?.defaultEmbed || '';
       return /^https?:\/\//.test(url) ? url : null;
@@ -497,25 +492,53 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
   }
 }
 
-export async function getEpisodeData(episodeId: string): Promise<Episode> {
-  const rawEpisode = (await fetchEpisode('samehadaku', episodeId)) || (await fetchEpisode('animekiid', episodeId)) || (await fetchEpisode('sanka', episodeId));
+// 30 Nov 2026: dibungkus React cache() — generateMetadata + halaman episode
+// memanggil getEpisodeData(id) yang sama 2x dalam satu render; tanpa cache,
+// semua fetch jaringan jalan 2x dan halaman macet 2x lebih lama.
+export const getEpisodeData = cache(async (episodeId: string): Promise<Episode> => {
+  // 30 Nov 2026: tiga sumber dicoba PARALEL (dulu berurutan — animekiid
+  // DNS-mati + Wajik lambat bikin halaman episode 17-36 dtk). Urutan
+  // prioritas hasil tetap samehadaku > animekiid > sanka.
+  // 30 Nov 2026 (2): fetchSankaSamehadakuEpisode ikut PARALEL di sini —
+  // endpoint Sanka ini lambat (6 dtk, sering 500) dan dulu dijalankan
+  // berurutan setelah Promise.all, jadi nambah 6 dtk sia-sia.
+  const [epSamehadaku, epAnimekiid, epSanka, sankaSamehadaku] = await Promise.all([
+    fetchEpisode('samehadaku', episodeId),
+    fetchEpisode('animekiid', episodeId),
+    fetchEpisode('sanka', episodeId),
+    fetchSankaSamehadakuEpisode(episodeId),
+  ]);
+  const rawEpisode = epSamehadaku || epAnimekiid || epSanka;
   // Jalur film: Samehadaku/Wajik sering 404 atau embed Blogger-nya mati,
   // dan fetchEpisode('sanka') pakai path /anime/episode (404 untuk konten
   // Samehadaku-mirror). Coba Sanka Samehadaku langsung — di sinilah embed
   // film (filedon/mega/biji) berada.
-  const sankaSamehadaku = await fetchSankaSamehadakuEpisode(episodeId);
   const sankaSamehadakuEmbed = sankaSamehadaku.url;
-  // Fallback detail Sanka untuk movie: kalau episode langsung 404/kosong,
-  // ambil episodeList[0] dari /anime/samehadaku/anime/:slug. HARUS sebelum
-  // pengecekan throw — kalau tidak, film tanpa post episode (Ansatsu dll.)
-  // langsung "Gagal memuat" padahal Sanka punya streamnya.
-  const sankaMovieEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, ''));
-  if (process.env.DEBUG_EPISODE) console.log('[dbg]', episodeId, 'raw=', !!rawEpisode, 'sankaDirect=', sankaSamehadakuEmbed, 'sankaMovie=', sankaMovieEmbed);
-  // Fallback film ke Zona Cinema (HLS) — jalan SEBELUM throw, karena untuk
-  // film seperti Broly semua sumber anime gagal (rawEpisode null + Sanka
-  // embed 'No iframe found') tapi Zona Cinema punya HLS-nya.
+  // FILM: coba Zona Cinema DULUAN (30 Nov 2026) — HLS Zona adalah default
+  // utama untuk film, dan resolveSankaEmbed di bawah lambat (3x sankaJson
+  // @8 dtk + detail) sehingga film tanpa episode Sanka (Mugen Train) nunggu
+  // 30-50 dtk sebelum Zona dicoba. Kalau Zona ada, lewati resolveSankaEmbed.
+  const isMovieEp = episodeNumberFromId(episodeId) === null;
   const animeIdEarly = animeIdFromEpisode(rawEpisode || { title: sankaSamehadaku.title }, episodeId);
-  const zonaEarly = !rawEpisode && !sankaMovieEmbed ? await fetchZonaCinemaEmbed(animeIdEarly) : { url: null as string | null, title: '' };
+  let zonaEarly: { url: string | null; title: string } = { url: null, title: '' };
+  let sankaMovieEmbed: string | null = sankaSamehadakuEmbed;
+  if (isMovieEp) {
+    zonaEarly = await fetchZonaCinemaEmbed(animeIdEarly);
+    if (!zonaEarly.url) {
+      sankaMovieEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, ''));
+    }
+  } else {
+    // Fallback detail Sanka untuk movie: kalau episode langsung 404/kosong,
+    // ambil episodeList[0] dari /anime/samehadaku/anime/:slug. HARUS sebelum
+    // pengecekan throw — kalau tidak, film tanpa post episode (Ansatsu dll.)
+    // langsung "Gagal memuat" padahal Sanka punya streamnya.
+    sankaMovieEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, ''));
+    // Fallback film ke Zona Cinema (HLS) — jalan SEBELUM throw, karena untuk
+    // film seperti Broly semua sumber anime gagal (rawEpisode null + Sanka
+    // embed 'No iframe found') tapi Zona Cinema punya HLS-nya.
+    zonaEarly = !rawEpisode && !sankaMovieEmbed ? await fetchZonaCinemaEmbed(animeIdEarly) : { url: null as string | null, title: '' };
+  }
+  if (process.env.DEBUG_EPISODE) console.log('[dbg]', episodeId, 'raw=', !!rawEpisode, 'sankaDirect=', sankaSamehadakuEmbed, 'sankaMovie=', sankaMovieEmbed);
   if (!rawEpisode && !sankaMovieEmbed && !zonaEarly.url) {
     throw new Error("Gagal mengambil data episode anime");
   }
@@ -523,7 +546,6 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   // (Haikyuu: "File is no longer available..."), sementara HLS Zona Cinema
   // terverifikasi benar-benar bisa diputar. Untuk episode film (tanpa nomor
   // episode), cek Zona DULUAN dan jadikan default kalau ada; Sanka cadangan.
-  const isMovieEp = episodeNumberFromId(episodeId) === null;
   const zonaMovie = isMovieEp && !zonaEarly.url ? await fetchZonaCinemaEmbed(animeIdEarly) : zonaEarly;
   const raw: RawEpisode = rawEpisode || { title: sankaSamehadaku.title };
   const embedList = (raw.embedList || []).filter((url) => isUsableEmbed(url));
@@ -533,17 +555,10 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
   const sankaEmbed = sankaMovieEmbed || sankaSamehadakuEmbed;
   const rawEmbed = isUsableEmbed(raw.defaultStreamingUrl) ? raw.defaultStreamingUrl : isUsableEmbed(raw.defaultEmbed) ? raw.defaultEmbed : '';
   // Kalau default masih kosong / hanya Blogger (ditolak isUsableEmbed),
-  // resolve server Sanka (vidhide/desustream/Mega/Krakenfiles/...) jadi embed default.
+  // resolve server Sanka (Mega/Krakenfiles/...) jadi embed default.
   const sankaServerUrl = !sankaEmbed && !rawEmbed && !embedList[0] ? await resolveSankaServerUrl(sankaSamehadaku.server?.qualities) : null;
   const zonaUrl = zonaMovie.url || zonaEarly.url || '';
-  // Resolver vidhide/desustream: embed odvidhide/desustream TIDAK bisa diputar
-  // langsung di iframe (butuh JS player-nya) — decode packer server-side jadi
-  // URL master.m3u8 yang bisa diputar via hls.js (path perangkat EpisodePlayer).
-  // Berlaku untuk default maupun fallback server yang mengarah ke embed tsb.
-  const defaultCandidate = (isMovieEp && zonaUrl) ? zonaUrl : (sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaUrl || '');
-  const isVidhideEmbed = /odvidhide\.com|desustream\.com/i.test(defaultCandidate);
-  const vidhideHls = isVidhideEmbed ? await resolveVidhideHls(defaultCandidate) : null;
-  const defaultStreamingUrl = vidhideHls || defaultCandidate;
+  const defaultStreamingUrl = (isMovieEp && zonaUrl) ? zonaUrl : (sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaUrl || '');
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
@@ -614,72 +629,24 @@ export async function getEpisodeData(episodeId: string): Promise<Episode> {
     recomendedEpisodeList: [],
     movie: { href: '', samehadakuUrl: '', animeList: [] },
   };
-}
+});
 
 export async function getServerUrl(serverId: string): Promise<string> {
   if (/^https?:\/\//.test(serverId)) return serverId;
-  // Endpoint /anime/server/:id di wajik & Sanka /anime/samehadaku/server sudah
-  // sering 404/500 — endpoint resmi Sanka kini /anime/server/:id. Coba ketiganya
-  // berurutan, pakai yang pertama menjawab URL.
-  const endpoints = [
-    `${API_BASE_URL}/samehadaku/server/${serverId}`,
-    `https://www.sankavollerei.web.id/anime/server/${serverId}`,
-    `https://www.sankavollerei.web.id/anime/samehadaku/server/${serverId}`,
-  ];
-  for (const endpoint of endpoints) {
-    try {
-      const response = await fetch(endpoint, { headers: API_HEADERS });
-      if (!response.ok) continue;
-      const result = await response.json();
-      const url = result?.data?.url;
-      if (typeof url === 'string' && /^https?:\/\//.test(url)) return url;
-    } catch {
-      // coba endpoint berikutnya
-    }
-  }
-  throw new Error('Gagal mengambil URL server');
-}
-
-// Resolver odvidhide (server "vidhide" Otakudesu/Sanka): embed odvidhide.com
-// membungkus sumber HLS di dalam JS packer (eval(function(p,a,c,k,e,d))).
-// Decode packer di sisi server, ambil URL master.m3u8, dan kembalikan langsung
-// — diputar via hls.js (sudah ada di EpisodePlayerSection untuk URL m3u8).
-// Terverifikasi 30 Nov 2026: Youjo Senki S2 ep12 → master.m3u8 200 + segmen ts 200.
-function decodeJsPacker(html: string): string {
-  const m = html.match(/return p\}\('(.+)',\s*(\d+)\s*,/);
-  if (!m) return '';
-  const radix = Number(m[2]);
-  const kw = html.match(/'([^']{50,})'\.split\('\|'\)/);
-  if (!kw) return '';
-  const words = kw[1].split('|');
-  const pack = m[1].replace(/\\'/g, "'");
-  const repl = (tok: string): string => {
-    const idx = parseInt(tok, radix);
-    if (Number.isNaN(idx) || idx >= words.length || !words[idx]) return tok;
-    return words[idx];
-  };
-  return pack.replace(/\b[0-9a-z]+\b/g, repl);
-}
-
-export async function resolveVidhideHls(vidhideUrl: string): Promise<string | null> {
-  try {
-    const res = await fetch(vidhideUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
-        Referer: 'https://otakudesu.watch/',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
+  let response = await fetch(`${API_BASE_URL}/samehadaku/server/${serverId}`, {
+    headers: API_HEADERS,
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    // Fallback: server Sanka (movie Sanka-only pakai serverId format Sanka)
+    response = await fetch(`https://www.sankavollerei.web.id/anime/samehadaku/server/${serverId}`, {
+      headers: API_HEADERS,
+      signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
-    const html = await res.text();
-    const decoded = decodeJsPacker(html);
-    if (!decoded) return null;
-    const match = decoded.match(/https?:\/\/[^"'\s,]+\.m3u8[^"'\s,]*/);
-    return match ? match[0] : null;
-  } catch {
-    return null;
   }
+  if (!response.ok) {
+    throw new Error('Gagal mengambil URL server');
+  }
+  const result = await response.json();
+  return result.data.url;
 }
-
