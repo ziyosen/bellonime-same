@@ -284,10 +284,13 @@ type SankaServerQuality = { title?: string; serverList?: { title?: string; serve
 
 async function fetchSankaSamehadakuEpisode(episodeId: string): Promise<{ url: string | null; title: string; server?: { qualities?: SankaServerQuality[] } }> {
   try {
+    // Timeout 4 dtk (30 Nov 2026): endpoint ini sering 5-6 dtk cuma untuk
+    // mengembalikan 500 (film tanpa episode Sanka) — menunggu selama itu
+    // sia-sia; respons valid biasanya <2 dtk.
     const res = await fetch(`${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(episodeId)}`, {
       headers: API_HEADERS,
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) return { url: null, title: '' };
     const data = ((await res.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string; title?: string; server?: { qualities?: SankaServerQuality[] } } }).data;
