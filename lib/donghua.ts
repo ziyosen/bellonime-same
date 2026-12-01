@@ -1,12 +1,14 @@
 export const SANKA_BASE = 'https://www.sankavollerei.web.id';
 
-/* Proxy poster via images.weserv.nl — poster Sanka/donghua sering menolak
-   hotlink (403 di <img> langsung); weserv meneruskan dengan referer netral. */
+// Proxy gambar via DuckDuckGo — anichin.moe memblokir IP datacenter (node/VPN)
+// sehingga poster gagal dimuat di HP pengguna VPN; DDG bisa mengambil gambarnya
+// dan menyajikannya kembali (terverifikasi 200 + image/webp dari node & VM).
 export function proxyPoster(url: string): string {
-  const clean = String(url || '').trim();
-  if (!clean) return '';
-  if (clean.startsWith('data:')) return clean;
-  return `https://images.weserv.nl/?url=${encodeURIComponent(clean.replace(/^https?:\/\//, ''))}&w=400&output=webp`;
+  if (!url) return url;
+  if (url.includes('anichin.moe')) {
+    return `https://external-content.duckduckgo.com/iu/?u=${encodeURIComponent(url)}`;
+  }
+  return url;
 }
 
 export interface DonghuaCard {
@@ -169,17 +171,30 @@ export async function fetchDonghuaCompletedPages(pages = 10): Promise<DonghuaCar
   return dedupeCards(all);
 }
 
+// Normalisasi nama genre dari sumber: gabungkan varian ejaan/plural dan
+// perbaiki typo, supaya daftar genre tidak berduplikasi di halaman Donghua.
+const GENRE_NAME_FIX: Record<string, string> = {
+  actions: 'Action',
+  adven: 'Adventure',
+  slice: 'Slice of Life',
+  reincaranation: 'Reincarnation',
+  suspence: 'Suspense',
+};
+
 export async function fetchDonghuaGenres(): Promise<{ name: string; slug: string }[]> {
   const data = await fetchJson('/anime/donghua/genres');
   const list = (data.data || []) as { name: string; slug: string }[];
   const seen = new Set<string>();
-  return list.filter((g) => {
-    if (!g.slug || !g.name || g.name.trim().length <= 2) return false;
-    const key = g.name.trim().toLowerCase();
-    if (seen.has(key)) return false;
+  const out: { name: string; slug: string }[] = [];
+  for (const g of list) {
+    if (!g.slug || !g.name || g.name.trim().length <= 2) continue;
+    const fixed = GENRE_NAME_FIX[g.name.trim().toLowerCase()] || g.name.trim();
+    const key = fixed.toLowerCase();
+    if (seen.has(key)) continue;
     seen.add(key);
-    return true;
-  });
+    out.push({ name: fixed, slug: g.slug });
+  }
+  return out;
 }
 
 export async function fetchDonghuaGenre(slug: string, page = 1): Promise<DonghuaCard[]> {

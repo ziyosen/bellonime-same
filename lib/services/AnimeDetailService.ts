@@ -74,6 +74,7 @@ async function fetchDetail(source: 'samehadaku' | 'animekiid' | 'sanka', animeId
 }
 
 export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
+  const t0 = Date.now();
   // 30 Nov 2026: tiga sumber dicoba PARALEL per varian (dulu berurutan —
   // animekiid DNS-mati bikin halaman detail/episode macet puluhan detik).
   // Urutan prioritas hasil tetap samehadaku > animekiid > sanka.
@@ -87,6 +88,7 @@ export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
     rawDetail = dSamehadaku || dAnimekiid || dSanka;
     if (rawDetail) break;
   }
+  console.log(`[timing-detail] ${animeId}: ${Date.now() - t0}ms`);
   if (!rawDetail) {
     throw new Error('Gagal mengambil detail anime');
   }
