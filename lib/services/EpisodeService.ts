@@ -328,7 +328,10 @@ async function isMegaAlive(url: string): Promise<boolean> {
 // punya alternatif hidup.
 async function resolveSankaServerUrl(qualities: SankaServerQuality[] | undefined): Promise<string | null> {
   if (!qualities?.length) return null;
-  const prefer = ['wibufile', 'premium', 'kraken', 'mega', 'filedon', 'desustream', 'blogspot'];
+  // vidhide & desustream duluan: keduanya bisa di-resolve server-side jadi HLS
+  // (odvidhide → packer-decode; desustream = embed vidhide serupa). Lalu
+  // Wibufile Premium/Krakenfiles, Mega yang masih hidup (isMegaAlive), dst.
+  const prefer = ['vidhide', 'desustream', 'wibufile', 'premium', 'kraken', 'mega', 'filedon', 'blogspot'];
   const flat: { title: string; serverId: string }[] = [];
   for (const q of qualities) {
     for (const srv of q.serverList || []) {
@@ -558,10 +561,17 @@ export const getEpisodeData = cache(async (episodeId: string): Promise<Episode> 
   const sankaEmbed = sankaMovieEmbed || sankaSamehadakuEmbed;
   const rawEmbed = isUsableEmbed(raw.defaultStreamingUrl) ? raw.defaultStreamingUrl : isUsableEmbed(raw.defaultEmbed) ? raw.defaultEmbed : '';
   // Kalau default masih kosong / hanya Blogger (ditolak isUsableEmbed),
-  // resolve server Sanka (Mega/Krakenfiles/...) jadi embed default.
+  // resolve server Sanka (vidhide/desustream/Mega/Krakenfiles/...) jadi embed default.
   const sankaServerUrl = !sankaEmbed && !rawEmbed && !embedList[0] ? await resolveSankaServerUrl(sankaSamehadaku.server?.qualities) : null;
   const zonaUrl = zonaMovie.url || zonaEarly.url || '';
-  const defaultStreamingUrl = (isMovieEp && zonaUrl) ? zonaUrl : (sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaUrl || '');
+  // Resolver vidhide/desustream: embed odvidhide/desustream TIDAK bisa diputar
+  // langsung di iframe (butuh JS player-nya) — decode packer server-side jadi
+  // URL master.m3u8 yang bisa diputar via hls.js (path perangkat EpisodePlayer).
+  // Berlaku untuk default maupun fallback server yang mengarah ke embed tsb.
+  const defaultCandidate = (isMovieEp && zonaUrl) ? zonaUrl : (sankaEmbed || rawEmbed || embedList[0] || sankaServerUrl || zonaUrl || '');
+  const isVidhideEmbed = /odvidhide\.com|desustream\.com/i.test(defaultCandidate);
+  const vidhideHls = isVidhideEmbed ? await resolveVidhideHls(defaultCandidate) : null;
+  const defaultStreamingUrl = vidhideHls || defaultCandidate;
   const animeId = animeIdFromEpisode(raw, episodeId);
   const prevEpisode = episodeNavItem(raw.navigation?.prev, 'Sebelumnya');
   const nextEpisode = episodeNavItem(raw.navigation?.next, 'Berikutnya');
@@ -636,20 +646,70 @@ export const getEpisodeData = cache(async (episodeId: string): Promise<Episode> 
 
 export async function getServerUrl(serverId: string): Promise<string> {
   if (/^https?:\/\//.test(serverId)) return serverId;
-  let response = await fetch(`${API_BASE_URL}/samehadaku/server/${serverId}`, {
-    headers: API_HEADERS,
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) {
-    // Fallback: server Sanka (movie Sanka-only pakai serverId format Sanka)
-    response = await fetch(`https://www.sankavollerei.web.id/anime/samehadaku/server/${serverId}`, {
-      headers: API_HEADERS,
-      signal: AbortSignal.timeout(8000),
+  // Endpoint /anime/server/:id di wajik & Sanka /anime/samehadaku/server sudah
+  // sering 404/500 — endpoint resmi Sanka kini /anime/server/:id. Coba ketiganya
+  // berurutan, pakai yang pertama menjawab URL.
+  const endpoints = [
+    `${API_BASE_URL}/samehadaku/server/${serverId}`,
+    `https://www.sankavollerei.web.id/anime/server/${serverId}`,
+    `https://www.sankavollerei.web.id/anime/samehadaku/server/${serverId}`,
+  ];
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint, {
+        headers: API_HEADERS,
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) continue;
+      const result = await response.json();
+      const url = result?.data?.url;
+      if (typeof url === 'string' && /^https?:\/\//.test(url)) return url;
+    } catch {
+      // coba endpoint berikutnya
+    }
+  }
+  throw new Error('Gagal mengambil URL server');
+}
+
+// Resolver odvidhide (server "vidhide" Otakudesu/Sanka): embed odvidhide.com
+// membungkus sumber HLS di dalam JS packer (eval(function(p,a,c,k,e,d))).
+// Decode packer di sisi server, ambil URL master.m3u8, dan kembalikan langsung
+// — diputar via hls.js (sudah ada di EpisodePlayerSection untuk URL m3u8).
+// Terverifikasi 30 Nov 2026: Youjo Senki S2 ep12 → master.m3u8 200 + segmen ts 200.
+function decodeJsPacker(html: string): string {
+  const m = html.match(/return p\}\('(.+)',\s*(\d+)\s*,/);
+  if (!m) return '';
+  const radix = Number(m[2]);
+  const kw = html.match(/'([^']{50,})'\.split\('\|'\)/);
+  if (!kw) return '';
+  const words = kw[1].split('|');
+  const pack = m[1].replace(/\\'/g, "'");
+  const repl = (tok: string): string => {
+    const idx = parseInt(tok, radix);
+    if (Number.isNaN(idx) || idx >= words.length || !words[idx]) return tok;
+    return words[idx];
+  };
+  return pack.replace(/\b[0-9a-z]+\b/g, repl);
+}
+
+export async function resolveVidhideHls(vidhideUrl: string): Promise<string | null> {
+  try {
+    const res = await fetch(vidhideUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+        Referer: 'https://otakudesu.watch/',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
     });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const decoded = decodeJsPacker(html);
+    if (!decoded) return null;
+    const match = decoded.match(/https?:\/\/[^"'\s,]+\.m3u8[^"'\s,]*/);
+    return match ? match[0] : null;
+  } catch {
+    return null;
   }
-  if (!response.ok) {
-    throw new Error('Gagal mengambil URL server');
-  }
-  const result = await response.json();
-  return result.data.url;
 }
