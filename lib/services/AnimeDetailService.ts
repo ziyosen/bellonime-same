@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { API_BASE_URL, API_HEADERS } from '@/lib/config';
 import type { AnimeDetail } from '@/types/anime';
 
@@ -54,15 +55,21 @@ function slugVariants(animeId: string): string[] {
   return [...new Set(variants)];
 }
 
+// Timeout fetch detail (7 Des 2026): 8000 → 6000 dtk. Sanka/sumber terakhir
+// yang gantung 8 dtk bikin TTFB detail ~9 dtk; 6 dtk memotong worst case.
+const DETAIL_FETCH_TIMEOUT_MS = Number(process.env.DETAIL_FETCH_TIMEOUT_MS) || 6000;
+
 async function fetchDetail(source: 'samehadaku' | 'animekiid' | 'sanka', animeId: string): Promise<RawAnimeDetail | null> {
   try {
+    // Skip animekiid sementara (7 Des 2026): /sumber/status animekiid 520/500
+    // upstream — request-nya sia-sia. Flag env ANIMEKIID_DISABLED=1 (bisa
+    // dilepas saat upstream pulih), jangan hapus permanen (kesepakatan Muse).
+    if (source === 'animekiid' && process.env.ANIMEKIID_DISABLED === '1') return null;
     const base = source === 'sanka' ? 'https://www.sankavollerei.web.id/anime' : API_BASE_URL;
-    // Timeout 8 dtk (30 Nov 2026): animekiid DNS-mati dan Wajik lambat bikin
-    // halaman detail/episode nunggu puluhan detik; sumber mati harus gagal cepat.
     const response = await fetch(`${base}/${source === 'sanka' ? 'samehadaku' : source}/anime/${animeId}`, {
       headers: API_HEADERS,
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) return null;
     const result = await response.json();
@@ -73,7 +80,12 @@ async function fetchDetail(source: 'samehadaku' | 'animekiid' | 'sanka', animeId
   }
 }
 
-export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
+// 7 Des 2026 (fix lag, kesepakatan Muse x Hermes): dibungkus React cache() —
+// generateMetadata + halaman memanggil getAnimeDetail 2x per request; tanpa
+// cache rantai sumber jalan 2x (TTFB ~2x lipat). cache() dedupe dalam satu
+// request render. Sanka di fallback detail TERVERIFIKASI ADA di HEAD ini
+// (jawaban pertanyaan Muse: clone lokalnya kemarin ketinggalan commit).
+export const getAnimeDetail = cache(async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
   const t0 = Date.now();
   // 30 Nov 2026: tiga sumber dicoba PARALEL per varian (dulu berurutan —
   // animekiid DNS-mati bikin halaman detail/episode macet puluhan detik).
@@ -148,4 +160,4 @@ export async function getAnimeDetail(animeId: string): Promise<AnimeDetail> {
     batchList: raw.batchList || [],
     episodeList,
   };
-}
+});
