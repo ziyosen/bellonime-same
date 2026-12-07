@@ -1,4 +1,9 @@
 import { cache } from 'react';
+
+// 7 Des 2026 (fix lag episode, kesepakatan Muse x Hermes): timeout fetch
+// episode 8000 -> 6000 dtk; worst case rantai masih panjang, tapi tiap sumber
+// gagal lebih cepat dan sumber prioritas yang sukses tidak menunggu yang mati.
+const EPISODE_FETCH_TIMEOUT_MS = Number(process.env.EPISODE_FETCH_TIMEOUT_MS) || 6000;
 import { API_BASE_URL, API_HEADERS } from "@/lib/config";
 import type { Episode } from "@/types/anime";
 
@@ -58,6 +63,10 @@ async function fetchEpisode(source: 'samehadaku' | 'animekiid' | 'sanka', episod
     // Catatan: tiap sumber punya path episode sendiri. Sebelumnya path selalu
     // /samehadaku/episode/ sehingga fallback animekiid/sanka tidak pernah
     // benar-benar mencoba sumber lain (hanya mengulang Samehadaku).
+    // Skip animekiid sementara (7 Des 2026): /sumber/status animekiid 520/500
+    // upstream — request-nya sia-sia. Flag env ANIMEKIID_DISABLED=1 (lepas
+    // saat upstream pulih), jangan hapus permanen (kesepakatan Muse).
+    if (source === 'animekiid' && process.env.ANIMEKIID_DISABLED === '1') return null;
     const url =
       source === 'sanka'
         ? `https://www.sankavollerei.web.id/anime/episode/${episodeId}`
@@ -67,7 +76,8 @@ async function fetchEpisode(source: 'samehadaku' | 'animekiid' | 'sanka', episod
     const response = await fetch(url, {
       headers: API_HEADERS,
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      // 7 Des 2026: 8000 -> 6000 dtk (potong worst case rantai; kesepakatan Muse x Hermes).
+      signal: AbortSignal.timeout(EPISODE_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) return null;
     const result = await response.json();
@@ -370,7 +380,7 @@ async function sankaJson(path: string): Promise<Record<string, unknown> | null> 
     const res = await fetch(`${SANKA_BASE}${path}`, {
       headers: API_HEADERS,
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(EPISODE_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     return (await res.json()) as Record<string, unknown>;
@@ -450,7 +460,7 @@ async function resolveSankaEmbed(episodeId: string, title: string): Promise<stri
       // Episode endpoint wajib di bawah /anime/samehadaku/ — path /anime/episode/
       // (via sankaJson) balas 200 tapi datanya kosong.
       const epUrl = `${SANKA_SAMEHADAKU_BASE}/episode/${encodeURIComponent(sankaEpId)}`;
-      const epRes = await fetch(epUrl, { headers: API_HEADERS, cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const epRes = await fetch(epUrl, { headers: API_HEADERS, cache: 'no-store', signal: AbortSignal.timeout(EPISODE_FETCH_TIMEOUT_MS) });
       const epData = epRes.ok ? ((await epRes.json()) as { data?: { defaultStreamingUrl?: string; defaultEmbed?: string } }).data : undefined;
       const url = epData?.defaultStreamingUrl || epData?.defaultEmbed || '';
       return /^https?:\/\//.test(url) ? url : null;
@@ -528,12 +538,21 @@ export const getEpisodeData = cache(async (episodeId: string): Promise<Episode> 
   const animeIdEarly = animeIdFromEpisode(rawEpisode || { title: sankaSamehadaku.title }, episodeId);
   let zonaEarly: { url: string | null; title: string } = { url: null, title: '' };
   let sankaMovieEmbed: string | null = sankaSamehadakuEmbed;
+  // 7 Des 2026 (gate resolveSankaEmbed, kesepakatan Muse x Hermes): resolveSankaEmbed
+  // mahal (2-4x fetch Sanka berurutan). Jangan jalankan kalau sumber utama sudah
+  // punya embed usable — rawEpisode dengan default embed/list embed, atau embed
+  // Sanka Samehadaku langsung. resolveSankaEmbed HANYA untuk kondisi kosong.
+  const primaryEmbedUsable =
+    isUsableEmbed(rawEpisode?.defaultStreamingUrl) ||
+    isUsableEmbed(rawEpisode?.defaultEmbed) ||
+    (rawEpisode?.embedList || []).some(isUsableEmbed) ||
+    Boolean(sankaSamehadakuEmbed);
   if (isMovieEp) {
     zonaEarly = await fetchZonaCinemaEmbed(animeIdEarly);
-    if (!zonaEarly.url) {
+    if (!zonaEarly.url && !primaryEmbedUsable) {
       sankaMovieEmbed = sankaSamehadakuEmbed || (await resolveSankaEmbed(episodeId, ''));
     }
-  } else {
+  } else if (!primaryEmbedUsable) {
     // Fallback detail Sanka untuk movie: kalau episode langsung 404/kosong,
     // ambil episodeList[0] dari /anime/samehadaku/anime/:slug. HARUS sebelum
     // pengecekan throw — kalau tidak, film tanpa post episode (Ansatsu dll.)
