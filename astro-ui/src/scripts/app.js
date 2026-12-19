@@ -539,21 +539,17 @@ async function animeDetail(id) {
   const synopsis = (d.synopsis?.paragraphs || []).join('\n\n');
   document.title = `${d.title} — Animeku`;
   view.innerHTML = `${crumbs([['Home', '/'], ['Anime', '/anime?list=terbaru'], [d.title]])}
-  <article class="detail">
-    <img class="poster" src="${esc(d.poster || '')}" alt="${esc(d.title)}" referrerpolicy="no-referrer">
-    <div>
-      <h1>${esc(d.title)}</h1>
-      <div class="meta">${d.score?.value ? `<span class="score">★ ${esc(d.score.value)}</span>` : ''}${[d.status, d.type, d.season, d.aired, d.studios]
-        .filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
-      <div class="chips">${genres.map((g) => `<a class="chip" href="/genre/${enc(g.genreId)}" data-route>${esc(g.title)}</a>`).join('')}</div>
-      <div class="actions">
-        ${eps.length ? playBtn(`/tonton/anime/${enc(eps[eps.length - 1].episodeId)}?anime=${enc(id)}${movieQ}`, isMovie ? 'Tonton Movie' : 'Tonton Episode Terbaru') : (isMovie ? playBtn(`/tonton/anime/${enc(id + '-subtitle-indonesia')}?anime=${enc(id)}&movie=1`, 'Tonton Movie') : '')}
-        ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/anime/${enc(eps[0].episodeId)}?anime=${enc(id)}${movieQ}" data-route>Mulai Episode ${esc(eps[0].title ?? 1)}</a>` : ''}
-      </div>
-      ${synopsis ? `<p class="synopsis">${esc(synopsis)}</p>` : ''}
-      <section class="section"><div class="sechead">${icon('play')}<h2>Episode (${eps.length})</h2></div>
-      <div class="eps">${eps.map((e) => `<a class="ep" href="/tonton/anime/${enc(e.episodeId)}?anime=${enc(id)}${movieQ}" data-route>${isMovie ? 'Movie' : 'Ep ' + esc(e.title)}</a>`).join('') || (isMovie ? `<a class="ep" href="/tonton/anime/${enc(id + '-subtitle-indonesia')}?anime=${enc(id)}&movie=1" data-route>Movie</a>` : '<p>Episode belum tersedia.</p>')}</div></section>
-    </div></article>`;
+  ${detailHead({
+    poster: d.poster || '', title: d.title,
+    meta: [d.score?.value ? '★ ' + d.score.value : '', d.status, d.type, d.season, d.aired, d.studios],
+    genres: genres.map((g) => ({ label: g.title, href: '/genre/' + enc(g.genreId) })),
+    actions: `${eps.length ? playBtn(`/tonton/anime/${enc(eps[eps.length - 1].episodeId)}?anime=${enc(id)}${movieQ}`, isMovie ? 'Tonton Movie' : 'Ep Terbaru') : (isMovie ? playBtn(`/tonton/anime/${enc(id + '-subtitle-indonesia')}?anime=${enc(id)}&movie=1`, 'Tonton Movie') : '')}
+      ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/anime/${enc(eps[0].episodeId)}?anime=${enc(id)}${movieQ}" data-route>Mulai Ep ${esc(eps[0].title ?? 1)}</a>` : ''}`,
+    synopsis,
+  })}
+  <section class="section"><div class="sechead">${icon('play')}<h2>${isMovie ? 'Movie' : `Daftar Episode (${eps.length})`}</h2></div>
+    <div class="eps${eps.length > 30 ? ' eps-scroll' : ''}">${eps.map((e) => `<a class="ep" href="/tonton/anime/${enc(e.episodeId)}?anime=${enc(id)}${movieQ}" data-route>${isMovie ? 'Movie' : 'Ep ' + esc(e.title)}</a>`).join('') || (isMovie ? `<a class="ep" href="/tonton/anime/${enc(id + '-subtitle-indonesia')}?anime=${enc(id)}&movie=1" data-route>Movie</a>` : '<p>Episode belum tersedia.</p>')}</div></section>`;
+  mountSynopsis();
 }
 
 async function animeWatch(episodeId, animeId, isMovie = false) {
@@ -563,10 +559,11 @@ async function animeWatch(episodeId, animeId, isMovie = false) {
   document.title = `${d.title} — Animeku`;
   view.innerHTML = `${crumbs([['Home', '/'], ['Anime', '/anime?list=terbaru'], ...(animeId ? [['Detail', '/anime/' + enc(animeId)]] : []), ['Tonton']])}
     <div class="playerwrap"><div class="frame" id="player"></div></div>
-    <div class="pagehead" style="margin-top:22px"><h1 style="font-size:clamp(21px,4vw,30px)">${esc(d.title)}</h1>
-    <p>Subtitle Indonesia ${animeId ? `· <a href="/anime/${enc(animeId)}" data-route style="color:var(--accent);font-weight:800">Semua Episode</a>` : ''}</p></div>
+    <div class="watchhead"><h1>${esc(String(d.title).replace(/\s+subtitle indonesia$/i, ''))}</h1>
+    <p><span class="subtag">Sub Indo</span>${animeId ? ` <a href="/anime/${enc(animeId)}" data-route>Semua Episode ›</a>` : ''}</p></div>
+    ${servers.length > 1 ? `<div class="serverbox"><div class="serverhead"><h2>Pilih Server</h2><p>Macet / muter terus? Ganti server lain.</p></div>
     <div class="servers" role="group" aria-label="Pilih server">${servers.map((s, i) =>
-      `<button class="server${i === 0 ? ' on' : ''}" data-server="${i}">${esc(s.label || 'Server ' + (i + 1))}</button>`).join('')}</div>
+      `<button class="server${i === 0 ? ' on' : ''}" data-server="${i}">${esc(s.label || 'Server ' + (i + 1))}</button>`).join('')}</div></div>` : ''}
     <div id="epnav"></div>`;
   const player = document.getElementById('player');
   let serverTimer = null;
@@ -878,10 +875,38 @@ async function komikRead(chapterSlug, komikSlug) {
   };
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+  // Mode baca imersif: header + bottom nav sembunyi saat scroll/membaca,
+  // muncul lagi saat tap gambar (atau scroll ke atas), lalu sembunyi
+  // sendiri setelah 3 dtk. Navigasi chapter tetap di alur halaman,
+  // tidak melayang menutup gambar.
+  document.body.classList.add('reading');
+  let hideTimer = null, lastY = scrollY;
+  const showChrome = (autoHide = true) => {
+    document.body.classList.remove('reader-immersive');
+    clearTimeout(hideTimer);
+    if (autoHide) hideTimer = setTimeout(() => {
+      if (document.body.classList.contains('reading') && scrollY > 120)
+        document.body.classList.add('reader-immersive');
+    }, 3000);
+  };
+  const onReaderScroll = () => {
+    if (!document.body.classList.contains('reading')) { removeEventListener('scroll', onReaderScroll); return; }
+    const y = scrollY;
+    if (y > 120 && y > lastY + 4) { clearTimeout(hideTimer); document.body.classList.add('reader-immersive'); }
+    else if (y < lastY - 24 || y <= 120) showChrome(y > 120);
+    lastY = y;
+  };
+  addEventListener('scroll', onReaderScroll, { passive: true });
+  view.querySelector('.pages')?.addEventListener('click', () => {
+    if (document.body.classList.contains('reader-immersive')) showChrome();
+    else { clearTimeout(hideTimer); document.body.classList.add('reader-immersive'); }
+  });
+  showChrome(false);
 }
 
 /* ---------- Router ---------- */
 async function render() {
+  document.body.classList.remove('reading', 'reader-immersive');
   const { pathname, searchParams } = new URL(location.href);
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   document.title = 'Animeku — Nonton Anime, Donghua & Baca Komik Sub Indo';

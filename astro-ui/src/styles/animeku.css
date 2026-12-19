@@ -348,3 +348,72 @@ body[data-world="komik"] .noposter.ph{background:linear-gradient(160deg,#431407,
 .donghua-head h1,.komik-head h1{position:relative;padding-left:16px}
 .donghua-head h1::before,.komik-head h1::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:5px;border-radius:99px;background:var(--grad)}
 .donghua-head p,.komik-head p{padding-left:16px}
+
+/* ===== Polish detail+watch 2026-12-19 malam (struq/ui-ux-pro-max) =====
+   Satu skala jarak 8pt, chip/server grid seragam, hierarki judul jelas,
+   bottom nav tidak menutup konten. Home tidak diubah. */
+@media(max-width:899px){
+  body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+  main{padding-bottom:40px}
+  footer{padding-bottom:32px}
+}
+.crumbs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;margin-top:86px;font-size:12.5px;gap:7px;padding-bottom:2px}
+.crumbs::-webkit-scrollbar{display:none}
+.crumbs>*{flex-shrink:0}
+.crumbs>*:last-child{overflow:hidden;text-overflow:ellipsis;max-width:46vw;color:var(--text)}
+@media(min-width:900px){.crumbs{margin-top:88px;font-size:13px}}
+.dhead{margin-top:14px;border-radius:24px}
+.dhead-in{gap:16px;padding:18px 16px 16px}
+.dhead-poster{width:112px;border-radius:14px}
+.dhead-info h1{font-size:clamp(21px,5.6vw,38px);line-height:1.16}
+.dhead-info .meta{gap:6px;margin:12px 0 8px}
+.dhead-info .meta span,.dhead-info .chip{min-height:32px;display:inline-flex;align-items:center;padding:5px 11px;font-size:12px;line-height:1.2}
+.dhead-info .chips{gap:6px}
+.dhead-info .actions{display:grid;grid-template-columns:1fr;gap:8px;margin:14px 0 2px}
+.dhead-info .actions .btn{width:100%;min-height:48px;padding:11px 14px;font-size:14px}
+@media(min-width:640px){.dhead-info .actions{grid-template-columns:1fr 1fr}}
+@media(min-width:900px){
+  .dhead-in{gap:32px;padding:34px 34px 22px}
+  .dhead-poster{width:212px}
+  .dhead-info .actions{max-width:520px}
+}
+.synwrap{border-top:1px solid rgba(255,255,255,.08);padding:14px 16px 18px}
+.synwrap .synopsis{font-size:14.5px;line-height:1.8}
+@media(min-width:900px){.synwrap{padding:18px 34px 26px}}
+.playerwrap{margin-top:12px}
+@media(max-width:899px){.playerwrap{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
+.watchhead{margin-top:18px}
+.watchhead h1{font-size:clamp(20px,5vw,30px);line-height:1.22}
+.watchhead p{margin-top:10px;gap:10px}
+.serverbox{margin-top:16px;border-radius:20px;padding:16px}
+.serverhead{gap:4px 12px}
+.servers{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.server{justify-content:center;text-align:center;min-height:48px;padding:10px 10px;border-radius:14px;font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+@media(min-width:640px){.servers{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+.eps{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.ep{min-height:50px;padding:10px 6px;border-radius:14px;font-size:13.5px}
+@media(min-width:640px){.eps{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
+.chapters{gap:8px;margin-top:12px}
+.chapter{border-radius:14px;padding:12px 14px}
+.readernav.compact{margin:16px 0}
+.section{margin-top:30px}
+.filterbox{margin-top:12px;min-height:48px}
+
+/* ===== Reader imersif: chrome sembunyi saat membaca ===== */
+#nav,.bottomnav{transition:transform .32s ease,opacity .32s ease,background .25s,border-color .25s}
+body.reading.reader-immersive #nav{transform:translateY(-130%);opacity:0;pointer-events:none}
+body.reading.reader-immersive .bottomnav{transform:translateY(160%);opacity:0;pointer-events:none}
+body.reading .pages{cursor:pointer}
+body.reading .readernav.compact{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
+body.reading .readernav.compact .btn{min-height:52px;padding:12px 8px;font-size:13.5px;white-space:nowrap}
+body.reading .readerend{padding-bottom:8px}
+@media(max-width:420px){body.reading .readernav.compact .btn{font-size:12.5px}}
+@media(max-width:639px){
+  .dhead-in{display:grid;grid-template-columns:112px 1fr;column-gap:16px;row-gap:12px;align-items:start}
+  .dhead-poster{grid-column:1;grid-row:1/span 2;width:112px}
+  .dhead-info{display:contents}
+  .dhead-info h1{grid-column:2;align-self:center}
+  .dhead-info .meta{grid-column:2;margin:0}
+  .dhead-info .chips{grid-column:1/-1}
+  .dhead-info .actions{grid-column:1/-1;grid-template-columns:1fr 1fr;margin:2px 0}
+}
