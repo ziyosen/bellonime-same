@@ -825,21 +825,26 @@ async function komikDetail(slug) {
 async function chapterImages(chapterSlug) {
   // API sudah fallback lintas sumber (Komiku/Komikindo/Komikcast/Komikstation)
   // dan menandai deadImageHost bila host gambarnya terbukti mati.
-  const variants = [chapterSlug];
+  const variants = [chapterSlug, chapterSlug.replace(/-end$/i, '').replace(/%[0-9a-f]{2}/gi, '')];
   const m = chapterSlug.match(/^(.*-chapter-)(\d+(?:\.\d+)?)$/);
   if (m) {
     variants.push(m[1] + m[2].replace('.', '-'));
     variants.push(m[1] + String(Number(m[2])));
   }
+  let dead = null;
   for (const src of ['komiku', 'komikindo']) {
     for (const slug of [...new Set(variants)]) {
       try {
         const d = (await api(`/${src}/chapter/${enc(slug)}`)).details;
         if (d?.images?.length && !d.deadImageHost) return d;
+        // Host ditandai mati dari egress Railway belum tentu mati
+        // lewat proxy /img VM (voratoon terbukti 200): simpan sebagai
+        // pilihan terakhir daripada layar "gagal dimuat".
+        if (d?.images?.length && !dead) dead = d;
       } catch { /* coba varian berikutnya */ }
     }
   }
-  return null;
+  return dead;
 }
 
 async function komikRead(chapterSlug, komikSlug) {
