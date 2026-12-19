@@ -25,6 +25,7 @@ function refererFor(hostname) {
   const h = hostname.toLowerCase();
   if (/\.(lol|asia)$/.test(h) || h.startsWith('ss.') || h === 'komikindo.sh' || h.endsWith('.komikindo.sh'))
     return 'https://komikindo.sh/';
+  if (/(^|\.)anichin\.(moe|com\.co|space)$/.test(h)) return 'https://anichin.moe/';
   return null;
 }
 
@@ -48,10 +49,10 @@ async function imageProxy(req, res, url) {
   try {
     const referer = refererFor(target.hostname);
     upstream = await fetchImage(referer);
-    // 403 dengan Referer terpasang: coba sekali lagi tanpa Referer.
-    if (upstream.status === 403 && referer) {
+    // 403: coba varian Referer lain (tanpa / origin target).
+    if (upstream.status === 403) {
       await upstream.arrayBuffer().catch(() => undefined);
-      upstream = await fetchImage(null);
+      upstream = await fetchImage(referer ? null : target.origin + '/');
     }
   } catch {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
