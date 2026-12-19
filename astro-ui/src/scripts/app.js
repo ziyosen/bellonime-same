@@ -570,8 +570,17 @@ async function animeWatch(episodeId, animeId) {
   let serverTimer = null;
   const setServer = (i, auto = false) => {
     clearTimeout(serverTimer);
-    player.innerHTML = `<iframe src="${esc(servers[i].url)}" allowfullscreen allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer" title="Player ${esc(d.title)}"></iframe>`;
+    // MyNimeku = MP4 langsung: putar di <video>, bukan iframe.
+    const isDirectVideo = /players\.myplayerku\.|\.mp4(?:\?|$)/i.test(servers[i].url);
+    player.innerHTML = isDirectVideo
+      ? `<video src="${esc(servers[i].url)}" controls playsinline preload="metadata" style="width:100%;height:100%;background:#000"></video>`
+      : `<iframe src="${esc(servers[i].url)}" allowfullscreen allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer" title="Player ${esc(d.title)}"></iframe>`;
     view.querySelectorAll('[data-server]').forEach((b, j) => b.classList.toggle('on', j === i));
+    if (isDirectVideo) {
+      const vid = player.querySelector('video');
+      vid.addEventListener('error', () => { if (i + 1 < servers.length) setServer(i + 1, true); }, true);
+      return;
+    }
     // Iframe gagal muat / tidak selesai dalam 15 dtk: pindah server
     // berikutnya otomatis (sekali per server, tidak berputar).
     const frame = player.querySelector('iframe');
