@@ -76,11 +76,16 @@ const icon = (name) => `<span class="sic"><svg viewBox="0 0 24 24" fill="none" s
 /* ---------- Kartu ---------- */
 const statusMeta = (s) => s
   ? `<span class="${/ongoing|berjalan/i.test(s) ? 'st-ongoing' : 'st-completed'}">${esc(s)}</span>` : '';
-function card({ href, title, poster, epBadge, score, typeBadge, meta, cls }) {
+function card({ href, title, poster, epBadge, score, typeBadge, meta, cls, ph }) {
+  // Placeholder di belakang img: poster kosong/gagal muat tetap rapi
+  // (inisial judul untuk donghua/komik, teks lama untuk anime).
+  const placeholder = ph
+    ? `<div class="noposter ph"><span class="ph-init">${esc(ph)}</span><span class="ph-title">${esc(title)}</span></div>`
+    : '<div class="noposter">Tidak ada poster</div>';
   return `<a class="card ${cls || ''}" href="${href}" data-route>
-    <div class="poster">${poster
-      ? `<img src="${esc(poster)}" alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=noposter>Tidak ada poster</div>'">`
-      : '<div class="noposter">Tidak ada poster</div>'}
+    <div class="poster">${placeholder}${poster
+      ? `<img src="${esc(poster)}" alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+      : ''}
     ${typeBadge ? `<span class="badge-type">${esc(typeBadge)}</span>` : ''}
     ${score ? `<span class="badge-score">★ ${esc(score)}</span>` : ''}
     ${epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
@@ -94,17 +99,19 @@ const animeCard = (a) => card({
   meta: [esc(a.type || 'TV'), statusMeta(a.status)].filter(Boolean).join(' • '),
 });
 const px = (u) => u && /anichin\./.test(u) ? '/img?u=' + enc(u) : u; // poster anichin anti-hotlink
+const initial = (t) => (String(t || '?').trim()[0] || '?').toUpperCase();
 const donghuaCard = (a) => card({
-  href: '/donghua/' + enc(a.slug), title: a.title, poster: px(a.poster),
-  epBadge: a.episode ? 'Ep ' + a.episode : (a.status === 'Completed' ? 'Tamat' : ''),
-  score: a.score, typeBadge: a.type === 'Movie' ? 'Movie' : '',
-  meta: ['Donghua', statusMeta(a.status)].filter(Boolean).join(' • '),
+  href: '/donghua/' + enc(a.slug), title: a.title, poster: px(a.poster), cls: 'donghua', ph: initial(a.title),
+  // API katalog donghua tidak memberi nomor episode: badge status saja.
+  epBadge: a.episode ? 'Ep ' + a.episode : (a.status === 'Completed' ? 'Tamat' : a.status === 'Ongoing' ? '● Ongoing' : ''),
+  score: a.score, typeBadge: a.type === 'Movie' ? 'Movie' : 'Donghua',
+  meta: [a.type === 'Movie' ? 'Movie' : 'Donghua', statusMeta(a.status)].filter(Boolean).join(' • '),
 });
 const komikCard = (m) => card({
-  href: '/komik/' + enc(m.slug), title: m.title, poster: m.poster, cls: 'komik',
+  href: '/komik/' + enc(m.slug), title: m.title, poster: m.poster, cls: 'komik', ph: initial(m.title),
   epBadge: m.latestChapter ? 'CH ' + m.latestChapter : '',
   typeBadge: m.type || '',
-  meta: [esc(m.type || 'Komik'), statusMeta(m.status)].filter(Boolean).join(' • '),
+  meta: statusMeta(m.status) || esc(m.type || 'Komik'),
 });
 
 function section(title, iconName, inner, moreHref) {
@@ -115,6 +122,53 @@ const rowOf = (items, fn) => items?.length ? `<div class="row">${items.map(fn).j
 const gridOf = (items, fn) => items?.length ? `<div class="grid">${items.map(fn).join('')}</div>` : '';
 const genreChips = (genres, base) => genres?.length
   ? `<div class="chiprow">${genres.map((g) => `<a class="chip" href="${base}/${enc(g.genreId)}" data-route>${esc(g.title)}</a>`).join('')}</div>` : '';
+
+/* ---------- Pola donghua/komik (situs sejenis: Anichin/Komikcast) ---------- */
+// Genre sumber campur sampah (Adult Cast, Anthropomorphic, 4-Koma...):
+// tampilkan whitelist kurasi saja, urutan tetap.
+const pickGenres = (list, order) => {
+  const byId = new Map((list || []).map((g) => [g.genreId, g]));
+  return order.map((id) => byId.get(id)).filter(Boolean);
+};
+const quickNav = (items) => `<nav class="quicknav" aria-label="Kategori cepat">${items.map(([label, href]) =>
+  `<a href="${href}" data-route>${esc(label)}</a>`).join('')}</nav>`;
+const top10Of = (items, hrefOf, posterOf) => items?.length ? `<div class="top10">${items.slice(0, 10).map((a, i) =>
+  `<a class="t10" href="${hrefOf(a)}" data-route><span class="num">${i + 1}</span>
+   <div class="poster">${posterOf(a) ? `<img src="${esc(posterOf(a))}" alt="${esc(a.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+   <div class="noposter ph"><span class="ph-init">${esc(initial(a.title))}</span></div>
+   <div class="tt">${esc(a.title)}</div></div></a>`).join('')}</div>` : '';
+const rankOf = (items, hrefOf, posterOf, subOf, badgeOf) => items?.length ? `<div class="ranklist">${items.slice(0, 10).map((a, i) =>
+  `<a class="rank" href="${hrefOf(a)}" data-route><span class="no r${i + 1}">${i + 1}</span>
+   ${posterOf(a) ? `<img src="${esc(posterOf(a))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<img alt="">'}
+   <span class="rt"><h3>${esc(a.title)}</h3><p>${esc(subOf(a))}</p></span>
+   ${badgeOf(a) ? `<span class="rs">${esc(badgeOf(a))}</span>` : ''}</a>`).join('')}</div>` : '';
+const slugifyGenre = (g) => String(g).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Kepala detail donghua/komik: backdrop poster blur + poster & info sejajar.
+function detailHead({ poster, title, meta, genres, actions, synopsis }) {
+  return `<div class="dhead">
+    ${poster ? `<div class="dhead-bg"><img src="${esc(poster)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></div>` : ''}
+    <div class="dhead-in">
+      <div class="dhead-poster">${poster ? `<img src="${esc(poster)}" alt="${esc(title)}" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <div class="noposter ph"><span class="ph-init">${esc(initial(title))}</span><span class="ph-title">${esc(title)}</span></div></div>
+      <div class="dhead-info">
+        <h1>${esc(title)}</h1>
+        <div class="meta">${meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
+        ${genres?.length ? `<div class="chips">${genres.map((g) =>
+          `<a class="chip" href="${g.href}" data-route>${esc(g.label)}</a>`).join('')}</div>` : ''}
+        <div class="actions">${actions}</div>
+      </div>
+    </div>
+    ${synopsis ? `<div class="synwrap"><p class="synopsis clamp" id="synopsis">${esc(synopsis)}</p>
+      ${synopsis.length > 220 ? '<button class="synmore" id="synmore" type="button">Baca selengkapnya</button>' : ''}</div>` : ''}
+  </div>`;
+}
+function mountSynopsis() {
+  document.getElementById('synmore')?.addEventListener('click', (e) => {
+    const p = document.getElementById('synopsis');
+    const open = p.classList.toggle('clamp');
+    e.target.textContent = open ? 'Baca selengkapnya' : 'Tutup';
+  });
+}
 
 /* Fallback seed bila endpoint katalog belum live (transisi deploy API). */
 const DONGHUA_SEEDS = ['renegade immortal', 'battle through the heavens', 'martial universe', 'perfect world', 'swallowed star', 'apotheosis', 'soul land', 'stellar transformation'];
@@ -149,7 +203,7 @@ function heroCarousel(items, hrefOf, kicker) {
     </div>
   </section>`;
 }
-function mountHero(items, hrefOf, kicker, secondBtn) {
+function mountHero(items, hrefOf, kicker, secondBtn, opts = {}) {
   const slides = items.slice(0, 5);
   const hero = document.getElementById('hero');
   if (!hero || !slides.length) return;
@@ -161,11 +215,12 @@ function mountHero(items, hrefOf, kicker, secondBtn) {
       <h1>${esc(a.title)}</h1>
       <div class="badges">
         ${a.score ? `<span class="pill score">★ ${esc(a.score)}</span>` : ''}
-        ${a.episode ? `<span class="pill ep">Ep ${esc(a.episode)}</span>` : ''}
+        ${opts.badgeOf ? (opts.badgeOf(a) ? `<span class="pill ep">${esc(opts.badgeOf(a))}</span>` : '')
+          : a.episode ? `<span class="pill ep">Ep ${esc(a.episode)}</span>` : ''}
         <span class="pill">${esc([a.type, a.status].filter(Boolean).join(' • ') || 'Sub Indo')}</span>
       </div>
       <div class="actions">
-        <a class="btn" href="${hrefOf(a)}" data-route><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Tonton Sekarang</a>
+        <a class="btn" href="${hrefOf(a)}" data-route><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>${esc(opts.cta || 'Tonton Sekarang')}</a>
         ${secondBtn || ''}
       </div>`;
     hero.querySelectorAll('[data-slide]').forEach((s, i) => s.classList.toggle('on', i === cur));
@@ -235,10 +290,10 @@ async function home() {
 /* ---------- Halaman list generik + Muat Lagi ---------- */
 async function listPage({ world, nav, title, sub, tabs, activeTab, tabHref, fetchPage, cardFn }) {
   setWorld(world, nav);
-  loading(`<div class="pagehead"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>`);
+  loading(`<div class="pagehead ${world}-head"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>`);
   let page = 1;
   const first = await fetchPage(1);
-  view.innerHTML = `<div class="pagehead"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>
+  view.innerHTML = `<div class="pagehead ${world}-head"><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>
     ${tabs ? `<div class="tabs">${tabs.map(([k, l]) =>
       `<button class="tab${activeTab === k ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>` : ''}
     <section class="section"><div class="grid" id="listgrid">${first.items.map(cardFn).join('')}</div>
@@ -323,33 +378,43 @@ async function donghuaHome() {
   const homeData = await settle('/anichin/home', null);
   let latest = homeData?.latest || [], popular = homeData?.popular || [],
       ongoing = homeData?.ongoing || [], completed = homeData?.completed || [];
-  const [genres, schedule] = await Promise.all([
+  const [genres, schedule, movies] = await Promise.all([
     settle('/anichin/genres', { genreList: [] }), settle('/anichin/schedule', { days: [] }),
+    settle('/anichin/movies', { animeList: [] }),
   ]);
   if (!latest.length && !popular.length) { // API katalog belum live: fallback seed
     const seed = await seedList('anichin', DONGHUA_SEEDS, 'animeList');
     latest = seed; popular = seed.slice().reverse(); ongoing = seed;
   }
-  const heroItems = latest.length ? latest : popular;
+  const heroItems = (popular.length ? popular : latest);
   const schedDays = DAYS.map(([en, id]) => {
     const d = (schedule.days || []).find((x) => x.day === en);
     return d?.animeList?.length ? { en, id, list: d.animeList } : null;
   }).filter(Boolean);
   const activeDay = schedDays.find((d) => d.en === todayName()) || schedDays[0];
+  const genrePick = pickGenres(genres.genreList,
+    ['action', 'martial-arts', 'fantasy', 'adventure', 'romance', 'comedy', 'historical', 'supernatural', 'drama', 'reincarnation', 'super-power', 'mythology', 'sci-fi', 'mystery', 'horror', 'time-travel']);
+  const dHref = (a) => '/donghua/' + enc(a.slug);
 
   view.innerHTML = `
-    ${heroCarousel(heroItems, (a) => '/donghua/' + enc(a.slug), 'Donghua Terbaru')}
-    ${section('Genre Donghua', 'tag', genreChips((genres.genreList || []).slice(0, 18), '/donghua/genre'))}
-    ${section('Terbaru', 'spark', rowOf(latest.slice(0, 18), donghuaCard), '/donghua?list=terbaru')}
-    ${section('Donghua Populer', 'crown', rowOf(popular.slice(0, 14), donghuaCard), '/donghua?list=populer')}
+    ${heroCarousel(heroItems, dHref, 'Donghua Sub Indo')}
+    ${quickNav([['Terbaru', '/donghua?list=terbaru'], ['Populer', '/donghua?list=populer'], ['Sedang Tayang', '/donghua?list=tayang'], ['Movie', '/donghua?list=movie'], ['Tamat', '/donghua?list=tamat']])}
+    ${section('Update Terbaru', 'spark', gridOf(latest.slice(0, 12), donghuaCard), '/donghua?list=terbaru')}
+    ${section('Top 10 Donghua', 'flame', top10Of(popular, dHref, (a) => px(a.poster)), '/donghua?list=populer')}
+    ${section('Genre Donghua', 'tag', genreChips(genrePick, '/donghua/genre'))}
     ${section('Sedang Tayang', 'play', rowOf(ongoing.slice(0, 14), donghuaCard), '/donghua?list=tayang')}
+    ${section('Donghua Movie', 'film', rowOf((movies.animeList || []).slice(0, 14), donghuaCard), '/donghua?list=movie')}
     ${section('Complete / Tamat', 'check', rowOf(completed.slice(0, 14), donghuaCard), '/donghua?list=tamat')}
+    ${section('Ranking Populer', 'chart', rankOf(popular, dHref, (a) => px(a.poster),
+      (a) => [a.type === 'Movie' ? 'Movie' : 'Donghua', a.status].filter(Boolean).join(' • '),
+      (a) => a.status === 'Completed' ? 'Tamat' : ''), '/donghua?list=populer')}
     ${schedDays.length ? section('Jadwal Rilis Donghua', 'cal', `
       <div class="tabs" style="padding-top:0">${schedDays.map((d) =>
         `<button class="tab${activeDay && d.en === activeDay.en ? ' on' : ''}" data-sday="${d.en}">${d.id}${d.en === todayName() ? ' •' : ''}</button>`).join('')}</div>
       <div id="schedpane">${rowOf(activeDay.list.slice(0, 18), donghuaCard)}</div>`) : ''}`;
-  mountHero(heroItems, (a) => '/donghua/' + enc(a.slug), 'Donghua Terbaru',
-    '<a class="btn ghost" href="/donghua?list=terbaru" data-route>Jelajahi Terbaru</a>');
+  mountHero(heroItems, dHref, 'Donghua Sub Indo',
+    '<a class="btn ghost" href="/donghua?list=terbaru" data-route>Update Terbaru</a>',
+    { badgeOf: (a) => a.status === 'Completed' ? 'Tamat' : a.status === 'Ongoing' ? '● Ongoing' : '' });
   view.querySelectorAll('[data-sday]').forEach((b) => b.addEventListener('click', () => {
     view.querySelectorAll('[data-sday]').forEach((x) => x.classList.toggle('on', x === b));
     const d = schedDays.find((x) => x.en === b.dataset.sday);
@@ -393,21 +458,31 @@ async function komikHome() {
     const seed = await seedList('komiku', KOMIK_SEEDS, 'mangaList');
     popular = seed; latest = seed.slice().reverse(); ongoing = seed;
   }
+  const genrePick = pickGenres(genres.genreList,
+    ['action', 'fantasy', 'martial-arts', 'romance', 'comedy', 'adventure', 'drama', 'isekai', 'supernatural', 'horror', 'mystery', 'school', 'sci-fi', 'historical', 'magic', 'monster']);
+  const kHref = (m) => '/komik/' + enc(m.slug);
+  // Update terbaru gaya list (pola Komikcast/Kiryuu): thumb + judul + CH.
+  const updateList = latest.slice(0, 12).map((m) => `<a class="uprow" href="${kHref(m)}" data-route>
+      <span class="upthumb">${m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <span class="noposter ph"><span class="ph-init">${esc(initial(m.title))}</span></span></span>
+      <span class="upinfo"><h3>${esc(m.title)}</h3>
+        <p>${esc([m.type, m.status].filter(Boolean).join(' • ') || 'Komik')}</p></span>
+      ${m.latestChapter ? `<span class="upch">CH ${esc(m.latestChapter)}</span>` : ''}</a>`).join('');
   view.innerHTML = `
-    <div class="pagehead"><h1>Baca komik <span class="grad">sub Indonesia</span></h1>
-    <p>Manga, manhwa &amp; manhua bahasa Indonesia — update chapter terbaru tiap hari.</p></div>
-    ${section('Komik Populer', 'flame', gridOf(popular.slice(0, 12), komikCard), '/komik?list=populer')}
-    ${section('Genre Komik', 'tag', genreChips((genres.genreList || []).slice(0, 18), '/komik/genre'))}
-    ${section('Update Terbaru', 'refresh', rowOf(latest.slice(0, 18), komikCard), '/komik?list=terbaru')}
+    ${heroCarousel(popular.length ? popular : latest, kHref, 'Komik Populer')}
+    ${quickNav([['Populer', '/komik?list=populer'], ['Update Terbaru', '/komik?list=terbaru'], ['Sedang Berjalan', '/komik?list=berjalan'], ['Tamat', '/komik?list=tamat']])}
+    ${section('Update Terbaru', 'refresh', updateList ? `<div class="uplist">${updateList}</div>` : '', '/komik?list=terbaru')}
+    ${section('Top 10 Komik', 'flame', top10Of(popular, kHref, (m) => m.poster), '/komik?list=populer')}
+    ${section('Komik Populer', 'crown', gridOf(popular.slice(0, 12), komikCard), '/komik?list=populer')}
+    ${section('Genre Komik', 'tag', genreChips(genrePick, '/komik/genre'))}
     ${section('Sedang Berjalan', 'play', rowOf(ongoing.slice(0, 14), komikCard), '/komik?list=berjalan')}
     ${section('Tamat', 'check', rowOf(completed.slice(0, 14), komikCard), '/komik?list=tamat')}
-    <section class="section"><div class="sechead">${icon('book')}<h2>Kategori</h2></div>
-      <div class="chiprow">
-        <a class="chip" href="/komik?list=terbaru" data-route>Terbaru</a>
-        <a class="chip" href="/komik?list=populer" data-route>Populer</a>
-        <a class="chip" href="/komik?list=berjalan" data-route>Sedang Berjalan</a>
-        <a class="chip" href="/komik?list=tamat" data-route>Tamat</a>
-      </div></section>`;
+    ${section('Ranking Populer', 'chart', rankOf(popular, kHref, (m) => m.poster,
+      (m) => [m.type, m.status].filter(Boolean).join(' • ') || 'Komik',
+      (m) => m.latestChapter ? 'CH ' + m.latestChapter : ''), '/komik?list=populer')}`;
+  mountHero(popular.length ? popular : latest, kHref, 'Komik Populer',
+    '<a class="btn ghost" href="/komik?list=terbaru" data-route>Update Terbaru</a>',
+    { cta: 'Baca Sekarang', badgeOf: (m) => m.latestChapter ? 'CH ' + m.latestChapter : '' });
 }
 const KOMIK_LISTS = {
   populer: ['Komik Populer', 'Paling banyak dibaca saat ini.', '/komiku/popular'],
@@ -518,22 +593,40 @@ async function donghuaDetail(slug) {
   const eps = [...(d.episodes || [])].sort((a, b) => a.episode - b.episode);
   const isMovie = eps.length === 1 && /movie/i.test(eps[0].label || '');
   document.title = `${d.title} — Animeku`;
+  const ranges = [];
+  for (let i = 0; i < eps.length; i += 50) ranges.push([eps[i].episode, eps[Math.min(i + 49, eps.length - 1)].episode]);
   view.innerHTML = `${crumbs([['Home', '/'], ['Donghua', '/donghua'], [d.title]])}
-  <article class="detail">
-    <img class="poster" src="${esc(px(d.poster) || '')}" alt="${esc(d.title)}" referrerpolicy="no-referrer">
-    <div>
-      <h1>${esc(d.title)}</h1>
-      <div class="meta">${[d.status, 'Donghua', isMovie ? 'Movie' : eps.length ? eps.length + ' Episode' : ''].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
-      <div class="chips">${(d.genres || []).map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>
-      <div class="actions">${eps.length ? playBtn(`/tonton/donghua/${enc(realSlug)}/${eps[eps.length - 1].episode}`, isMovie ? 'Tonton Movie' : 'Tonton Episode Terbaru') : ''}
-      ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/donghua/${enc(realSlug)}/${eps[0].episode}" data-route>Mulai Episode 1</a>` : ''}</div>
-      ${d.synopsis ? `<p class="synopsis">${esc(d.synopsis)}</p>` : ''}
-      <section class="section"><div class="sechead">${icon('play')}<h2>${isMovie ? 'Movie' : `Episode (${eps.length})`}</h2></div>
-      <input class="filterbox" id="epfilter" type="search" placeholder="Cari nomor episode..." aria-label="Cari nomor episode">
-      <div class="eps" id="eplist">${eps.map((e) => `<a class="ep" data-ep="${e.episode}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>${isMovie ? 'Movie' : 'Ep ' + e.episode}</a>`).join('')}</div></section>
-    </div></article>`;
+  ${detailHead({
+    poster: px(d.poster), title: d.title,
+    meta: [d.status, isMovie ? 'Movie' : 'Donghua', eps.length ? eps.length + ' Episode' : '', 'Sub Indo'],
+    genres: (d.genres || []).map((g) => ({ label: g, href: '/donghua/genre/' + enc(slugifyGenre(g)) })),
+    actions: `${eps.length ? playBtn(`/tonton/donghua/${enc(realSlug)}/${eps[eps.length - 1].episode}`, isMovie ? 'Tonton Movie' : 'Ep ' + eps[eps.length - 1].episode + ' Terbaru') : ''}
+      ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/donghua/${enc(realSlug)}/${eps[0].episode}" data-route>Mulai Ep ${eps[0].episode}</a>` : ''}`,
+    synopsis: d.synopsis,
+  })}
+  <section class="section"><div class="sechead">${icon('play')}<h2>${isMovie ? 'Movie' : `Daftar Episode (${eps.length})`}</h2></div>
+    ${eps.length > 50 ? `<div class="chiprow ranges">${ranges.map(([lo, hi], i) =>
+      `<button class="chip${i === ranges.length - 1 ? ' on' : ''}" data-range="${lo}-${hi}">${lo}–${hi}</button>`).join('')}</div>` : ''}
+    <input class="filterbox" id="epfilter" type="search" placeholder="Cari nomor episode..." aria-label="Cari nomor episode">
+    <div class="eps eps-scroll" id="eplist">${eps.map((e) => `<a class="ep" data-ep="${e.episode}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>${isMovie ? 'Movie' : 'Ep ' + e.episode}</a>`).join('')}</div></section>`;
+  mountSynopsis();
+  const applyRange = (lo, hi) => view.querySelectorAll('#eplist .ep').forEach((el) => {
+    const n = Number(el.dataset.ep);
+    el.style.display = n >= lo && n <= hi ? '' : 'none';
+  });
+  if (ranges.length > 1) {
+    applyRange(...ranges[ranges.length - 1]);
+    const row = view.querySelector('.ranges');
+    if (row) row.scrollLeft = row.scrollWidth;
+  }
+  view.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => {
+    view.querySelectorAll('[data-range]').forEach((x) => x.classList.toggle('on', x === b));
+    document.getElementById('epfilter').value = '';
+    applyRange(...b.dataset.range.split('-').map(Number));
+  }));
   document.getElementById('epfilter')?.addEventListener('input', (e) => {
     const q = e.target.value.trim();
+    if (q) view.querySelectorAll('[data-range]').forEach((x) => x.classList.remove('on'));
     view.querySelectorAll('#eplist .ep').forEach((el) => { el.style.display = !q || el.dataset.ep.includes(q) ? '' : 'none'; });
   });
 }
@@ -598,18 +691,27 @@ async function donghuaWatch(slug, ep) {
   const navBtn = (e, cls, text) => e
     ? `<a class="btn ${cls}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>${text(e.episode)}</a>`
     : '<span></span>';
+  // Label sumber berantakan ("StreamHide [Ads]"): pisahkan tag iklannya.
+  const serverLabel = (label) => {
+    const ads = /\[ads\]/i.test(label);
+    return esc(label.replace(/\s*\[ads\]/i, '')) + (ads ? '<span class="adstag">ads</span>' : '');
+  };
   view.innerHTML = `${crumbs([['Home', '/'], ['Donghua', '/donghua'], ['Detail', '/donghua/' + enc(realSlug)], [isMovie ? 'Movie' : 'Episode ' + ep]])}
     <div class="playerwrap"><div class="frame" id="player"></div></div>
-    <div class="pagehead" style="margin-top:22px"><h1 style="font-size:clamp(21px,4vw,30px)">${esc(title)}</h1>
-    <p>Subtitle Indonesia · <a href="/donghua/${enc(realSlug)}" data-route style="color:var(--accent);font-weight:800">Semua Episode</a></p></div>
-    ${serverBtns.length > 1 ? `<div class="servers" role="group" aria-label="Pilih server">${serverBtns.map((b, i) =>
-      `<button class="server${i === 0 ? ' on' : ''}" data-dserver="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}
-    <div class="readernav" style="margin-top:18px">
-      ${navBtn(prev, 'ghost', (n) => `‹ Episode ${n}`)}
-      ${navBtn(next, '', (n) => `Episode ${n} ›`)}
+    <div class="watchhead"><h1>${esc(title)}</h1>
+    <p><span class="subtag">Sub Indo</span> <a href="/donghua/${enc(realSlug)}" data-route>Semua Episode ›</a></p></div>
+    ${serverBtns.length > 1 ? `<div class="serverbox"><div class="serverhead"><h2>Pilih Server</h2><p>Macet / muter terus? Ganti server lain.</p></div>
+      <div class="servers" role="group" aria-label="Pilih server">${serverBtns.map((b, i) =>
+      `<button class="server${i === 0 ? ' on' : ''}" data-dserver="${i}">${serverLabel(b.label)}</button>`).join('')}</div></div>` : ''}
+    <div class="readernav compact">
+      ${navBtn(prev, 'ghost', (n) => `‹ Ep ${n}`)}
+      <a class="btn ghost mid" href="/donghua/${enc(realSlug)}" data-route>Daftar Episode</a>
+      ${navBtn(next, '', (n) => `Ep ${n} ›`)}
     </div>
-    ${eps.length > 1 ? section('Episode Lainnya', 'play', `<div class="eps">${eps.map((e) =>
+    ${eps.length > 1 ? section('Episode Lainnya', 'play', `<div class="eps eps-scroll" id="eplist">${eps.map((e) =>
       `<a class="ep${e.episode === epNum ? ' on' : ''}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>Ep ${e.episode}</a>`).join('')}</div>`) : ''}`;
+  const curEp = view.querySelector('#eplist .ep.on');
+  if (curEp) document.getElementById('eplist').scrollTop = Math.max(0, curEp.offsetTop - 90);
 
   const player = document.getElementById('player');
   const markOn = (i) => view.querySelectorAll('[data-dserver]').forEach((b, j) => b.classList.toggle('on', j === i));
@@ -657,22 +759,36 @@ async function komikDetail(slug) {
   setWorld('komik', 'komik'); loading();
   const d = (await api('/komiku/manga/' + enc(slug))).details;
   const chapters = [...(d.chapters || [])].sort((a, b) => b.chapter - a.chapter);
-  document.title = `${d.title} — Animeku`;
-  view.innerHTML = `${crumbs([['Home', '/'], ['Komik', '/komik'], [d.title]])}
-  <article class="detail">
-    <img class="poster" src="${esc(d.poster || '')}" alt="${esc(d.title)}" referrerpolicy="no-referrer">
-    <div>
-      <h1>${esc(d.title)}</h1>
-      <div class="meta">${[d.type, d.status, d.author, chapters.length ? chapters.length + ' Chapter' : ''].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
-      <div class="chips">${(d.genres || []).map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>
-      <div class="actions">${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
-      ${chapters.length > 1 ? `<a class="btn ghost" href="/baca/${enc(chapters[0].chapterSlug)}?komik=${enc(slug)}" data-route>Chapter Terbaru</a>` : ''}</div>
-      ${d.synopsis ? `<p class="synopsis">${esc(d.synopsis)}</p>` : ''}
-      <section class="section"><div class="sechead">${icon('book')}<h2>Chapter (${chapters.length})</h2></div>
-      <input class="filterbox" id="chfilter" type="search" placeholder="Cari nomor chapter..." aria-label="Cari nomor chapter">
-      <div class="chapters" id="chlist">${chapters.map((c) =>
-        `<a class="chapter" data-ch="${c.chapter}" href="/baca/${enc(c.chapterSlug)}?komik=${enc(slug)}" data-route><span>${esc(c.label || 'Chapter ' + c.chapter)}</span><small>Baca ›</small></a>`).join('')}</div></section>
-    </div></article>`;
+  const title = String(d.title || '').replace(/^komik\s+/i, '');
+  // Poster detail dari host sumber (komikindo dkk) anti-hotlink: lewat proxy.
+  const poster = d.poster ? '/img?u=' + enc(d.poster) : '';
+  document.title = `${title} — Animeku`;
+  const chapterRow = (c) => `<a class="chapter" data-ch="${c.chapter}" href="/baca/${enc(c.chapterSlug)}?komik=${enc(slug)}" data-route>
+      <span class="chnum">${esc(c.chapter)}</span>
+      <span class="chlabel">${esc((c.label || 'Chapter ' + c.chapter).replace(/^chapter (awal|baru)\s+/i, ''))}</span>
+      <small>Baca ›</small></a>`;
+  view.innerHTML = `${crumbs([['Home', '/'], ['Komik', '/komik'], [title]])}
+  ${detailHead({
+    poster, title,
+    meta: [d.type, d.status, chapters.length ? chapters.length + ' Chapter' : '', d.author ? 'Oleh ' + d.author.split(',')[0] : ''],
+    genres: (d.genres || []).map((g) => ({ label: g, href: '/komik/genre/' + enc(slugifyGenre(g)) })),
+    actions: `${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
+      ${chapters.length > 1 ? `<a class="btn ghost" href="/baca/${enc(chapters[0].chapterSlug)}?komik=${enc(slug)}" data-route>Chapter ${chapters[0].chapter} Terbaru</a>` : ''}`,
+    synopsis: d.synopsis,
+  })}
+  <section class="section"><div class="sechead">${icon('book')}<h2>Daftar Chapter (${chapters.length})</h2>
+    <button class="more sortbtn" id="chsort" type="button">Terbaru ↓</button></div>
+    <input class="filterbox" id="chfilter" type="search" placeholder="Cari nomor chapter..." aria-label="Cari nomor chapter">
+    <div class="chapters chapters-scroll" id="chlist">${chapters.map(chapterRow).join('')}</div></section>`;
+  mountSynopsis();
+  let desc = true;
+  document.getElementById('chsort')?.addEventListener('click', (e) => {
+    desc = !desc;
+    e.target.textContent = desc ? 'Terbaru ↓' : 'Terlama ↑';
+    document.getElementById('chlist').innerHTML =
+      [...chapters].sort((a, b) => desc ? b.chapter - a.chapter : a.chapter - b.chapter).map(chapterRow).join('');
+    document.getElementById('chfilter').dispatchEvent(new Event('input'));
+  });
   document.getElementById('chfilter')?.addEventListener('input', (e) => {
     const q = e.target.value.trim();
     view.querySelectorAll('#chlist .chapter').forEach((el) => { el.style.display = !q || String(el.dataset.ch).includes(q) ? '' : 'none'; });
@@ -703,18 +819,35 @@ async function komikRead(chapterSlug, komikSlug) {
   setWorld('komik', 'komik'); loading();
   const d = await chapterImages(chapterSlug);
   if (!d) return fail('Gambar chapter ini belum tersedia dari sumbernya.');
-  document.title = `${d.title} — Animeku`;
+  const title = String(d.title || '').replace(/^komik\s+/i, '');
+  document.title = `${title} — Animeku`;
   const m = chapterSlug.match(/^(.*-chapter-)(\d+(?:\.\d+)?)$/);
   const nav = (n, label, cls) => m && n > 0
     ? `<a class="btn ${cls}" href="/baca/${enc(m[1] + n)}${komikSlug ? '?komik=' + enc(komikSlug) : ''}" data-route>${label}</a>` : '<span></span>';
   const num = m ? Number(m[2]) : 0;
-  view.innerHTML = `${crumbs([['Home', '/'], ['Komik', '/komik'], ...(komikSlug ? [['Detail', '/komik/' + enc(komikSlug)]] : []), ['Baca']])}
-    <div class="pagehead" style="margin-top:18px"><h1 style="font-size:clamp(21px,4vw,30px)">${esc(d.title)}</h1>
-    <p>${d.images.length} halaman ${komikSlug ? `· <a href="/komik/${enc(komikSlug)}" data-route style="color:var(--accent);font-weight:800">Semua Chapter</a>` : ''}</p></div>
-    <div class="readernav">${nav(num - 1, '‹ Chapter Sebelumnya', 'ghost')}${nav(num + 1, 'Chapter Berikutnya ›', '')}</div>
+  const readerNav = `<div class="readernav compact">
+    ${nav(num - 1, '‹ Sebelumnya', 'ghost')}
+    ${komikSlug ? `<a class="btn ghost mid" href="/komik/${enc(komikSlug)}" data-route>Semua Chapter</a>` : '<span></span>'}
+    ${nav(num + 1, 'Berikutnya ›', '')}</div>`;
+  view.innerHTML = `<div class="readprogress" id="readprogress"></div>
+    ${crumbs([['Home', '/'], ['Komik', '/komik'], ...(komikSlug ? [['Detail', '/komik/' + enc(komikSlug)]] : []), ['Baca']])}
+    <div class="watchhead"><h1>${esc(title)}</h1>
+    <p><span class="subtag">${d.images.length} halaman</span>${num ? ` <span class="subtag ghost-tag">Chapter ${esc(num)}</span>` : ''}</p></div>
+    ${readerNav}
     <div class="pages">${d.images.map((im, i) =>
       `<img src="/img?u=${enc(im.url)}" alt="Halaman ${im.page || i + 1}" loading="${i < 2 ? 'eager' : 'lazy'}">`).join('')}</div>
-    <div class="readernav">${nav(num - 1, '‹ Chapter Sebelumnya', 'ghost')}${nav(num + 1, 'Chapter Berikutnya ›', '')}</div>`;
+    <div class="readerend">
+      <p>Selesai chapter ${esc(num || '')} — lanjut?</p>
+      ${readerNav}
+    </div>`;
+  const bar = document.getElementById('readprogress');
+  const onScroll = () => {
+    if (!document.getElementById('readprogress')) { removeEventListener('scroll', onScroll); return; }
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 0) + '%';
+  };
+  addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
 }
 
 /* ---------- Router ---------- */

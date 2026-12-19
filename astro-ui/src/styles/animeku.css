@@ -8,7 +8,7 @@
   --grad-text:linear-gradient(90deg,#22d3ee,#818cf8,#c084fc);
   --accent:#22d3ee;--radius:16px;--nav-h:64px;
 }
-body[data-world="donghua"]{--accent:#a78bfa}
+body[data-world="donghua"]{--accent:#a78bfa;--grad:linear-gradient(120deg,#7c3aed,#a855f7 55%,#d946ef);--grad-text:linear-gradient(90deg,#c4b5fd,#e879f9)}
 body[data-world="komik"]{--accent:#fb923c;--grad:linear-gradient(120deg,#f97316,#f59e0b);--grad-text:linear-gradient(90deg,#fb923c,#fbbf24)}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
@@ -242,3 +242,109 @@ footer{border-top:1px solid var(--line);text-align:center;padding:38px 16px 46px
 .bnav[data-nav="donghua"].on{color:#c4b5fd;background:rgba(139,92,246,.14)}
 .bnav[data-nav="komik"].on{color:#fdba74;background:rgba(249,115,22,.14)}
 @media(min-width:900px){.bottomnav{display:none}}
+
+/* ===== Donghua & Komik: polish 2026-12-19 (anime tidak disentuh) ===== */
+body[data-world="donghua"] .sechead .sic{background:rgba(139,92,246,.15)}
+body[data-world="donghua"] .btn{box-shadow:0 10px 26px rgba(168,85,247,.38)}
+body[data-world="donghua"] .hero-glow.a{background:#7c3aed}
+body[data-world="donghua"] .hero-glow.b{background:#a21caf}
+body[data-world="komik"] .spot{background:rgba(249,115,22,.16);color:#fdba74;border-color:rgba(249,115,22,.5)}
+body[data-world="komik"] .hero-glow.a{background:#ea580c}
+body[data-world="komik"] .hero-glow.b{background:#b45309}
+body[data-world="komik"] .sechead .more:hover{color:#fbbf24}
+body[data-world="donghua"] .sechead .more:hover{color:#e879f9}
+
+/* Placeholder poster: inisial judul, bukan kotak cokelat "Tidak ada poster" */
+.card .poster .noposter,.t10 .poster .noposter,.upthumb .noposter,.dhead-poster .noposter{position:absolute;inset:0}
+.card .poster img,.t10 .poster img{position:relative;z-index:1}
+.noposter.ph{flex-direction:column;gap:6px;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#2e1065,#1e1b4b 60%,#0f0f22)}
+body[data-world="komik"] .noposter.ph{background:linear-gradient(160deg,#431407,#7c2d12 60%,#1c0a02)}
+.ph-init{font-size:44px;font-weight:900;line-height:1;background:var(--grad-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ph-title{font-size:11px;font-weight:700;color:var(--muted);padding:0 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t10 .ph-init{font-size:56px}
+.card.donghua .badge-type{color:#ddd6fe}
+.card.komik .badge-type{color:#fed7aa}
+
+/* Quick-nav kategori di bawah hero */
+.quicknav{display:flex;gap:8px;overflow-x:auto;padding:18px 2px 2px;scrollbar-width:none}
+.quicknav::-webkit-scrollbar{display:none}
+.quicknav a{flex-shrink:0;padding:11px 18px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:800;font-size:14px;min-height:44px;display:inline-flex;align-items:center;transition:border-color .18s,background .18s}
+.quicknav a:hover{border-color:var(--accent);background:var(--surface2)}
+
+/* Update komik gaya list */
+.uplist{display:grid;gap:8px}
+@media(min-width:900px){.uplist{grid-template-columns:1fr 1fr;gap:10px 20px}}
+.uprow{display:flex;align-items:center;gap:13px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 14px 10px 10px;transition:border-color .18s,transform .18s}
+.uprow:hover{border-color:var(--accent);transform:translateY(-1px)}
+.upthumb{position:relative;width:52px;height:70px;border-radius:10px;overflow:hidden;flex-shrink:0;background:var(--surface2)}
+.upthumb img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover}
+.upthumb .ph-init{font-size:24px}
+.upinfo{min-width:0;flex:1}
+.upinfo h3{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upinfo p{color:var(--muted);font-size:12.5px;font-weight:600;margin-top:2px}
+.upch{flex-shrink:0;background:var(--grad);color:#fff;font-size:12px;font-weight:900;padding:6px 11px;border-radius:999px}
+
+/* Kepala detail: backdrop blur + poster sejajar info */
+.dhead{position:relative;margin-top:18px;border:1px solid var(--line);border-radius:22px;overflow:hidden;background:var(--bg2)}
+.dhead-bg{position:absolute;inset:0}
+.dhead-bg img{width:100%;height:100%;object-fit:cover;filter:blur(28px) saturate(1.3);transform:scale(1.25);opacity:.5}
+.dhead-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,8,15,.45),rgba(8,8,15,.88) 78%,var(--bg2))}
+.dhead-in{position:relative;display:flex;gap:18px;padding:22px 18px 6px}
+.dhead-poster{position:relative;width:118px;flex-shrink:0;align-self:flex-start;aspect-ratio:2/3;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.18);box-shadow:0 18px 38px rgba(0,0,0,.55);background:var(--surface2)}
+.dhead-poster img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover}
+.dhead-info{min-width:0;flex:1}
+.dhead-info h1{font-size:clamp(23px,5.4vw,40px);font-weight:900;line-height:1.14;letter-spacing:-.02em;text-wrap:balance;text-shadow:0 3px 18px rgba(0,0,0,.5)}
+.dhead-info .meta{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 10px}
+.dhead-info .meta span{background:rgba(8,8,18,.62);border:1px solid rgba(255,255,255,.16);padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:700;color:#e6eaff;backdrop-filter:blur(6px)}
+.dhead-info .chips{gap:7px}
+.dhead-info .chip{padding:7px 13px;min-height:36px;font-size:12.5px;background:rgba(8,8,18,.55);backdrop-filter:blur(6px)}
+.dhead-info .actions{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0 8px}
+.dhead-info .btn{padding:12px 20px;font-size:14.5px;min-height:48px}
+.synwrap{position:relative;padding:14px 18px 20px}
+.synwrap .synopsis{color:#cdd6f4;line-height:1.85;max-width:75ch;white-space:pre-line}
+.synopsis.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.synmore{color:var(--accent);font-weight:900;font-size:13.5px;margin-top:8px;padding:6px 0}
+@media(min-width:900px){
+  .dhead-in{gap:30px;padding:34px 34px 10px}
+  .dhead-poster{width:210px;border-radius:20px}
+  .synwrap{padding:18px 34px 28px}
+}
+@media(max-width:420px){.dhead-poster{width:104px}.dhead-in{gap:14px;padding:18px 14px 4px}.synwrap{padding:12px 14px 18px}}
+
+/* Daftar episode/chapter: kotak scroll, halaman tidak memanjang */
+.eps-scroll,.chapters-scroll{max-height:420px;overflow-y:auto;padding:4px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.chapters-scroll{max-height:520px}
+.ranges{margin-top:14px;padding-bottom:2px}
+.chapter .chnum{flex-shrink:0;min-width:46px;text-align:center;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:6px 8px;font-weight:900;font-size:13px;color:var(--accent)}
+.chapter .chlabel{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sortbtn{background:none;border:0;cursor:pointer;font:inherit}
+
+/* Watch / reader */
+.watchhead{margin-top:20px}
+.watchhead h1{font-size:clamp(21px,4.6vw,32px);font-weight:900;line-height:1.18;letter-spacing:-.015em;text-wrap:balance}
+.watchhead p{margin-top:9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.watchhead p a{color:var(--accent);font-weight:800}
+.subtag{background:var(--grad);color:#fff;font-size:11.5px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+.subtag.ghost-tag{background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.serverbox{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px}
+.serverhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.serverhead h2{font-size:16px;font-weight:900}
+.serverhead p{color:var(--muted);font-size:13px;font-weight:600}
+.serverbox .servers{margin-top:12px}
+.server{display:inline-flex;align-items:center;gap:7px}
+.adstag{font-size:10px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;background:rgba(251,191,36,.16);color:var(--amber);padding:2px 7px;border-radius:99px}
+.server.on .adstag{background:rgba(0,0,0,.28);color:#fff}
+.readernav.compact{flex-wrap:nowrap;align-items:stretch}
+.readernav.compact .btn{flex:1;padding:12px 10px;font-size:14px;min-height:50px;text-align:center}
+.readernav.compact .btn.mid{flex:.9}
+.readernav.compact>span{flex:1}
+.readprogress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--grad);z-index:70;transition:width .12s linear}
+.pages{margin-top:6px}
+@media(max-width:899px){.pages{margin-left:-16px;margin-right:-16px}}
+.readerend{max-width:860px;margin:26px auto 0;text-align:center}
+.readerend p{color:var(--muted);font-weight:700;margin-bottom:6px}
+
+/* Kepala halaman list donghua/komik */
+.donghua-head h1,.komik-head h1{position:relative;padding-left:16px}
+.donghua-head h1::before,.komik-head h1::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:5px;border-radius:99px;background:var(--grad)}
+.donghua-head p,.komik-head p{padding-left:16px}
