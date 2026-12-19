@@ -437,7 +437,8 @@ footer{border-top:1px solid var(--line);text-align:left;padding:44px 20px 36px;c
   .footbottom{flex-direction:column;align-items:flex-start;gap:4px;margin-top:28px}
 }
 
-/* Logo ZC Zona Cinema (perintah Bos 2026-12-20): oren Zona di semua dunia,
-   nama Animeku + aksen dunia tetap. */
-.logomark{background:linear-gradient(135deg,#c2410c,#ea580c);font-size:14px;font-weight:900;letter-spacing:.02em;box-shadow:0 6px 18px rgba(234,88,12,.45)}
-@media(max-width:899px){.logomark{font-size:12.5px}}
+/* Logo ikon film Zona Cinema (koreksi Bos 2026-12-20): ikon oren persis
+   Zona Cinema di semua dunia, bukan teks ZC. */
+.logomark{background:none;box-shadow:none;color:#f97316}
+.logomark svg{width:36px;height:36px;display:block}
+@media(max-width:899px){.logomark svg{width:32px;height:32px}}
