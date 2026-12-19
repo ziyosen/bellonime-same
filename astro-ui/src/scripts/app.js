@@ -533,6 +533,8 @@ async function animeDetail(id) {
   setWorld('anime', 'home'); loading();
   const d = await api('/samehadaku/anime/' + enc(id));
   const eps = d.episodeList || [];
+  const isMovie = /movie/i.test(d.type || '');
+  const movieQ = isMovie ? '&movie=1' : '';
   const genres = [...new Map((d.genreList || []).map((g) => [g.genreId, g])).values()];
   const synopsis = (d.synopsis?.paragraphs || []).join('\n\n');
   document.title = `${d.title} — Animeku`;
@@ -545,18 +547,18 @@ async function animeDetail(id) {
         .filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
       <div class="chips">${genres.map((g) => `<a class="chip" href="/genre/${enc(g.genreId)}" data-route>${esc(g.title)}</a>`).join('')}</div>
       <div class="actions">
-        ${eps.length ? playBtn(`/tonton/anime/${enc(eps[eps.length - 1].episodeId)}?anime=${enc(id)}`, 'Tonton Episode Terbaru') : ''}
-        ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/anime/${enc(eps[0].episodeId)}?anime=${enc(id)}" data-route>Mulai Episode ${esc(eps[0].title ?? 1)}</a>` : ''}
+        ${eps.length ? playBtn(`/tonton/anime/${enc(eps[eps.length - 1].episodeId)}?anime=${enc(id)}${movieQ}`, isMovie ? 'Tonton Movie' : 'Tonton Episode Terbaru') : (isMovie ? playBtn(`/tonton/anime/${enc(id + '-subtitle-indonesia')}?anime=${enc(id)}&movie=1`, 'Tonton Movie') : '')}
+        ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/anime/${enc(eps[0].episodeId)}?anime=${enc(id)}${movieQ}" data-route>Mulai Episode ${esc(eps[0].title ?? 1)}</a>` : ''}
       </div>
       ${synopsis ? `<p class="synopsis">${esc(synopsis)}</p>` : ''}
       <section class="section"><div class="sechead">${icon('play')}<h2>Episode (${eps.length})</h2></div>
-      <div class="eps">${eps.map((e) => `<a class="ep" href="/tonton/anime/${enc(e.episodeId)}?anime=${enc(id)}" data-route>Ep ${esc(e.title)}</a>`).join('') || '<p>Episode belum tersedia.</p>'}</div></section>
+      <div class="eps">${eps.map((e) => `<a class="ep" href="/tonton/anime/${enc(e.episodeId)}?anime=${enc(id)}${movieQ}" data-route>${isMovie ? 'Movie' : 'Ep ' + esc(e.title)}</a>`).join('') || (isMovie ? `<a class="ep" href="/tonton/anime/${enc(id + '-subtitle-indonesia')}?anime=${enc(id)}&movie=1" data-route>Movie</a>` : '<p>Episode belum tersedia.</p>')}</div></section>
     </div></article>`;
 }
 
-async function animeWatch(episodeId, animeId) {
+async function animeWatch(episodeId, animeId, isMovie = false) {
   setWorld('anime', 'home'); loading();
-  const d = await api('/samehadaku/episode/' + enc(episodeId));
+  const d = await api('/samehadaku/episode/' + enc(episodeId) + (isMovie ? '?movie=1' : ''));
   const servers = (d.serverList?.length ? d.serverList : (d.embedList || []).map((url, i) => ({ label: 'Server ' + (i + 1), url })));
   document.title = `${d.title} — Animeku`;
   view.innerHTML = `${crumbs([['Home', '/'], ['Anime', '/anime?list=terbaru'], ...(animeId ? [['Detail', '/anime/' + enc(animeId)]] : []), ['Tonton']])}
@@ -573,12 +575,20 @@ async function animeWatch(episodeId, animeId) {
     // MyNimeku = MP4 langsung: putar di <video>, bukan iframe.
     const isDirectVideo = /players\.myplayerku\.|\.mp4(?:\?|$)/i.test(servers[i].url);
     player.innerHTML = isDirectVideo
-      ? `<video src="${esc(servers[i].url)}" controls playsinline preload="metadata" style="width:100%;height:100%;background:#000"></video>`
+      ? `<video src="${esc(servers[i].url)}" controls playsinline preload="auto" style="width:100%;height:100%;background:#000"></video>`
       : `<iframe src="${esc(servers[i].url)}" allowfullscreen allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer" title="Player ${esc(d.title)}"></iframe>`;
     view.querySelectorAll('[data-server]').forEach((b, j) => b.classList.toggle('on', j === i));
     if (isDirectVideo) {
       const vid = player.querySelector('video');
-      vid.addEventListener('error', () => { if (i + 1 < servers.length) setServer(i + 1, true); }, true);
+      const nextServer = () => { if (i + 1 < servers.length) setServer(i + 1, true); };
+      vid.addEventListener('error', nextServer, true);
+      // MP4 moov di akhir file bisa lama buffering di HP: bila 15 dtk
+      // metadata belum termuat / belum jalan, pindah server otomatis.
+      serverTimer = setTimeout(() => {
+        if (vid.readyState < 2 && vid.currentTime === 0) nextServer();
+      }, 15000);
+      vid.addEventListener('playing', () => clearTimeout(serverTimer));
+      vid.play().catch(() => { /* autoplay ditolak browser: Bos tap play */ });
       return;
     }
     // Iframe gagal muat / tidak selesai dalam 15 dtk: pindah server
@@ -894,7 +904,7 @@ async function render() {
     if (parts[0] === 'genre') return await genreDetail(parts[1]);
     if (parts[0] === 'jadwal') return await jadwal(searchParams.get('hari'));
     if (parts[0] === 'cari') return await search(searchParams.get('q') || '');
-    if (parts[0] === 'tonton' && parts[1] === 'anime') return await animeWatch(parts[2], searchParams.get('anime'));
+    if (parts[0] === 'tonton' && parts[1] === 'anime') return await animeWatch(parts[2], searchParams.get('anime'), searchParams.get('movie') === '1');
     if (parts[0] === 'tonton' && parts[1] === 'donghua') return await donghuaWatch(parts[2], parts[3]);
     if (parts[0] === 'baca') return await komikRead(parts[1], searchParams.get('komik'));
     view.innerHTML = '<div class="state" style="margin-top:90px"><h2>Halaman tidak ditemukan</h2><p><a class="btn" href="/" data-route>Ke Beranda</a></p></div>';
