@@ -17,23 +17,55 @@ const types = {
 
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1\]?)/i;
 
+// Referer per-host: CDN gambar Komikindo (*.lol/*.asia/ss.*) menjawab
+// 403 bila Referer = origin CDN itu sendiri (terbukti 2026-12-19:
+// bukansiapasiapa.lol 403 dengan Referer-nya sendiri, 200 tanpa
+// Referer / dengan https://komikindo.sh/). Host lain: tanpa Referer.
+function refererFor(hostname) {
+  const h = hostname.toLowerCase();
+  if (/\.(lol|asia)$/.test(h) || h.startsWith('ss.') || h === 'komikindo.sh' || h.endsWith('.komikindo.sh'))
+    return 'https://komikindo.sh/';
+  return null;
+}
+
 async function imageProxy(req, res, url) {
   // Gambar chapter komik diblokir hotlink (Sec-Fetch cross-site 403);
   // proxy same-origin tanpa header itu membuat gambar tampil.
   let target;
-  try { target = new URL(url.searchParams.get('u') || ''); } catch { target = null; }
+  try { target = new URL((url.searchParams.get('u') || '').replace(/ /g, '%20')); } catch { target = null; }
   if (!target || target.protocol !== 'https:' || PRIVATE_HOST.test(target.hostname)) {
     res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
   }
-  const upstream = await fetch(target, {
-    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'image/*', Referer: target.origin + '/' },
+  const fetchImage = (referer) => fetch(target, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Accept: 'image/*',
+      ...(referer ? { Referer: referer } : {}),
+    },
     redirect: 'follow', signal: AbortSignal.timeout(20000),
   });
+  let upstream;
+  try {
+    const referer = refererFor(target.hostname);
+    upstream = await fetchImage(referer);
+    // 403 dengan Referer terpasang: coba sekali lagi tanpa Referer.
+    if (upstream.status === 403 && referer) {
+      await upstream.arrayBuffer().catch(() => undefined);
+      upstream = await fetchImage(null);
+    }
+  } catch {
+    res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
+  }
   const type = upstream.headers.get('content-type') || '';
   if (!upstream.ok || !type.startsWith('image/')) {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
   }
-  const body = Buffer.from(await upstream.arrayBuffer());
+  let body;
+  try {
+    body = Buffer.from(await upstream.arrayBuffer());
+  } catch {
+    res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
+  }
   if (body.length > 15 * 1024 * 1024) {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Too Large');
   }

@@ -471,7 +471,7 @@ async function animeDetail(id) {
       <div class="chips">${genres.map((g) => `<a class="chip" href="/genre/${enc(g.genreId)}" data-route>${esc(g.title)}</a>`).join('')}</div>
       <div class="actions">
         ${eps.length ? playBtn(`/tonton/anime/${enc(eps[eps.length - 1].episodeId)}?anime=${enc(id)}`, 'Tonton Episode Terbaru') : ''}
-        ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/anime/${enc(eps[0].episodeId)}?anime=${enc(id)}" data-route>Mulai Episode 1</a>` : ''}
+        ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/anime/${enc(eps[0].episodeId)}?anime=${enc(id)}" data-route>Mulai Episode ${esc(eps[0].title ?? 1)}</a>` : ''}
       </div>
       ${synopsis ? `<p class="synopsis">${esc(synopsis)}</p>` : ''}
       <section class="section"><div class="sechead">${icon('play')}<h2>Episode (${eps.length})</h2></div>
@@ -512,21 +512,25 @@ async function animeWatch(episodeId, animeId) {
 async function donghuaDetail(slug) {
   setWorld('donghua', 'donghua'); loading();
   const d = (await api('/anichin/series/' + enc(slug))).details;
+  // Slug bisa ter-resolve API (katalog terpotong -> slug asli):
+  // tautan tonton pakai slug asli supaya episode ketemu.
+  const realSlug = d.slug || slug;
   const eps = [...(d.episodes || [])].sort((a, b) => a.episode - b.episode);
+  const isMovie = eps.length === 1 && /movie/i.test(eps[0].label || '');
   document.title = `${d.title} — Animeku`;
   view.innerHTML = `${crumbs([['Home', '/'], ['Donghua', '/donghua'], [d.title]])}
   <article class="detail">
     <img class="poster" src="${esc(px(d.poster) || '')}" alt="${esc(d.title)}" referrerpolicy="no-referrer">
     <div>
       <h1>${esc(d.title)}</h1>
-      <div class="meta">${[d.status, 'Donghua', eps.length ? eps.length + ' Episode' : ''].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
+      <div class="meta">${[d.status, 'Donghua', isMovie ? 'Movie' : eps.length ? eps.length + ' Episode' : ''].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
       <div class="chips">${(d.genres || []).map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>
-      <div class="actions">${eps.length ? playBtn(`/tonton/donghua/${enc(slug)}/${eps[eps.length - 1].episode}`, 'Tonton Episode Terbaru') : ''}
-      ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/donghua/${enc(slug)}/${eps[0].episode}" data-route>Mulai Episode 1</a>` : ''}</div>
+      <div class="actions">${eps.length ? playBtn(`/tonton/donghua/${enc(realSlug)}/${eps[eps.length - 1].episode}`, isMovie ? 'Tonton Movie' : 'Tonton Episode Terbaru') : ''}
+      ${eps.length > 1 ? `<a class="btn ghost" href="/tonton/donghua/${enc(realSlug)}/${eps[0].episode}" data-route>Mulai Episode 1</a>` : ''}</div>
       ${d.synopsis ? `<p class="synopsis">${esc(d.synopsis)}</p>` : ''}
-      <section class="section"><div class="sechead">${icon('play')}<h2>Episode (${eps.length})</h2></div>
+      <section class="section"><div class="sechead">${icon('play')}<h2>${isMovie ? 'Movie' : `Episode (${eps.length})`}</h2></div>
       <input class="filterbox" id="epfilter" type="search" placeholder="Cari nomor episode..." aria-label="Cari nomor episode">
-      <div class="eps" id="eplist">${eps.map((e) => `<a class="ep" data-ep="${e.episode}" href="/tonton/donghua/${enc(slug)}/${e.episode}" data-route>Ep ${e.episode}</a>`).join('')}</div></section>
+      <div class="eps" id="eplist">${eps.map((e) => `<a class="ep" data-ep="${e.episode}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>${isMovie ? 'Movie' : 'Ep ' + e.episode}</a>`).join('')}</div></section>
     </div></article>`;
   document.getElementById('epfilter')?.addEventListener('input', (e) => {
     const q = e.target.value.trim();
@@ -548,35 +552,105 @@ async function loadHls() {
 
 async function donghuaWatch(slug, ep) {
   setWorld('donghua', 'donghua'); loading();
-  const d = (await api(`/anichin/episode/${enc(slug)}/${enc(ep)}`)).details;
-  const title = `${slug.replace(/-/g, ' ')} Episode ${ep}`;
+  // Detail diambil sekalian untuk prev/next + daftar episode asli
+  // (bukan tebak ±1: nomor bisa loncat/movie/duplikat season).
+  const [d, det] = await Promise.all([
+    api(`/anichin/episode/${enc(slug)}/${enc(ep)}`).then((r) => r.details),
+    settle('/anichin/series/' + enc(slug), null),
+  ]);
+  const detail = det?.details || null;
+  const realSlug = detail?.slug || d.slug || slug;
+  const eps = [...(detail?.episodes || [])].sort((a, b) => a.episode - b.episode);
+  const epNum = Number(ep);
+  const prev = [...eps].reverse().find((e) => e.episode < epNum) || null;
+  const next = eps.find((e) => e.episode > epNum) || null;
+  const isMovie = eps.length === 1 && /movie/i.test(eps[0].label || '');
+  const title = detail?.title
+    ? (isMovie ? detail.title : `${detail.title} Episode ${ep}`)
+    : `${slug.replace(/-/g, ' ')} Episode ${ep}`;
   document.title = `${title} — Animeku`;
-  view.innerHTML = `${crumbs([['Home', '/'], ['Donghua', '/donghua'], ['Detail', '/donghua/' + enc(slug)], ['Episode ' + ep]])}
-    <div class="playerwrap"><div class="frame" id="player"></div></div>
-    <div class="pagehead" style="margin-top:22px"><h1 style="font-size:clamp(21px,4vw,30px);text-transform:capitalize">${esc(title)}</h1>
-    <p>Subtitle Indonesia · <a href="/donghua/${enc(slug)}" data-route style="color:var(--accent);font-weight:800">Semua Episode</a></p></div>
-    <div class="readernav">
-      ${Number(ep) > 1 ? `<a class="btn ghost" href="/tonton/donghua/${enc(slug)}/${Number(ep) - 1}" data-route>‹ Episode ${Number(ep) - 1}</a>` : '<span></span>'}
-      <a class="btn" href="/tonton/donghua/${enc(slug)}/${Number(ep) + 1}" data-route>Episode ${Number(ep) + 1} ›</a>
-    </div>`;
-  const player = document.getElementById('player');
-  const hlsUrl = d.stream?.hlsUrl;
+
+  // Embed-first: HLS OK.ru langsung segmennya 400 bila Origin
+  // Animeku (tanpa ACAO), jadi iframe server adalah jalur utama.
+  // HLS hanya cadangan terakhir; error fatal HLS pindah ke embed.
+  const validEmbed = (u) => {
+    try { const url = new URL(u); return url.protocol === 'https:' || url.protocol === 'http:'; }
+    catch { return false; }
+  };
+  const embeds = [];
+  for (const sv of d.servers || []) {
+    if (validEmbed(sv.iframeSrc) && !embeds.some((e) => e.url === sv.iframeSrc))
+      embeds.push({ label: sv.label || 'Server', url: sv.iframeSrc });
+  }
+  if (validEmbed(d.stream?.embedUrl) && !embeds.some((e) => e.url === d.stream.embedUrl))
+    embeds.push({ label: d.stream.host || 'Embed', url: d.stream.embedUrl });
+  // Default embed paling andal: OK.ru > Dailymotion asli > lain >
+  // nunadrama (player mati 404/403 walau labelnya Dailymotion).
+  const embedRank = (u) => u.includes('ok.ru/') ? 0 : u.includes('dailymotion.com/') ? 1 : u.includes('player.nunadrama.') ? 9 : 5;
+  embeds.sort((a, b) => embedRank(a.url) - embedRank(b.url));
+  const hlsUrl = validEmbed(d.stream?.hlsUrl) ? d.stream.hlsUrl : null;
   const mp4 = (d.stream?.formats || []).find((f) => f.quality === 'sd')?.url || d.stream?.formats?.[0]?.url;
-  if (hlsUrl) {
-    player.innerHTML = `<video id="vid" controls playsinline></video>`;
+  const serverBtns = [
+    ...embeds.map((e, i) => ({ label: e.label, kind: 'embed', idx: i })),
+    ...(hlsUrl ? [{ label: 'HLS (cadangan)', kind: 'hls', idx: embeds.length }] : []),
+  ];
+
+  const navBtn = (e, cls, text) => e
+    ? `<a class="btn ${cls}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>${text(e.episode)}</a>`
+    : '<span></span>';
+  view.innerHTML = `${crumbs([['Home', '/'], ['Donghua', '/donghua'], ['Detail', '/donghua/' + enc(realSlug)], [isMovie ? 'Movie' : 'Episode ' + ep]])}
+    <div class="playerwrap"><div class="frame" id="player"></div></div>
+    <div class="pagehead" style="margin-top:22px"><h1 style="font-size:clamp(21px,4vw,30px)">${esc(title)}</h1>
+    <p>Subtitle Indonesia · <a href="/donghua/${enc(realSlug)}" data-route style="color:var(--accent);font-weight:800">Semua Episode</a></p></div>
+    ${serverBtns.length > 1 ? `<div class="servers" role="group" aria-label="Pilih server">${serverBtns.map((b, i) =>
+      `<button class="server${i === 0 ? ' on' : ''}" data-dserver="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}
+    <div class="readernav" style="margin-top:18px">
+      ${navBtn(prev, 'ghost', (n) => `‹ Episode ${n}`)}
+      ${navBtn(next, '', (n) => `Episode ${n} ›`)}
+    </div>
+    ${eps.length > 1 ? section('Episode Lainnya', 'play', `<div class="eps">${eps.map((e) =>
+      `<a class="ep${e.episode === epNum ? ' on' : ''}" href="/tonton/donghua/${enc(realSlug)}/${e.episode}" data-route>Ep ${e.episode}</a>`).join('')}</div>`) : ''}`;
+
+  const player = document.getElementById('player');
+  const markOn = (i) => view.querySelectorAll('[data-dserver]').forEach((b, j) => b.classList.toggle('on', j === i));
+  const setEmbed = (i) => {
+    player.innerHTML = `<iframe src="${esc(embeds[i].url)}" allowfullscreen allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer" title="Player donghua"></iframe>`;
+    markOn(i);
+  };
+  const setHls = async () => {
+    markOn(embeds.length);
+    player.innerHTML = '<video id="vid" controls playsinline></video>';
     const vid = document.getElementById('vid');
+    let fellBack = false;
+    const fallback = () => {
+      if (fellBack) return;
+      fellBack = true;
+      if (embeds.length) setEmbed(0);
+      else if (mp4) { vid.src = mp4; vid.play().catch(() => {}); }
+      else player.innerHTML = '<div class="state"><h2>Sumber video kosong</h2><p>Coba episode lain ya.</p></div>';
+    };
+    vid.addEventListener('error', fallback);
     if (vid.canPlayType('application/vnd.apple.mpegurl')) { vid.src = hlsUrl; }
     else {
-      const Hls = await loadHls();
-      if (Hls?.isSupported()) { const h = new Hls(); h.loadSource(hlsUrl); h.attachMedia(vid); }
-      else if (mp4) vid.src = mp4;
+      try {
+        const Hls = await loadHls();
+        if (Hls?.isSupported()) {
+          const h = new Hls();
+          h.on(Hls.Events.ERROR, (_evt, data) => { if (data?.fatal) { h.destroy(); fallback(); } });
+          h.loadSource(hlsUrl);
+          h.attachMedia(vid);
+        } else fallback();
+      } catch { fallback(); }
     }
     vid.play().catch(() => {});
-  } else if (d.servers?.[0]?.iframeSrc) {
-    player.innerHTML = `<iframe src="${esc(d.servers[0].iframeSrc)}" allowfullscreen allow="autoplay; fullscreen" referrerpolicy="no-referrer" title="Player donghua"></iframe>`;
-  } else {
-    player.innerHTML = '<div class="state"><h2>Sumber video kosong</h2><p>Coba episode lain ya.</p></div>';
-  }
+  };
+  view.querySelectorAll('[data-dserver]').forEach((b) => b.addEventListener('click', () => {
+    const btn = serverBtns[Number(b.dataset.dserver)];
+    if (btn.kind === 'hls') setHls(); else setEmbed(btn.idx);
+  }));
+  if (embeds.length) setEmbed(0);
+  else if (hlsUrl) setHls();
+  else player.innerHTML = '<div class="state"><h2>Sumber video kosong</h2><p>Coba episode lain ya.</p></div>';
 }
 
 async function komikDetail(slug) {
@@ -591,7 +665,7 @@ async function komikDetail(slug) {
       <h1>${esc(d.title)}</h1>
       <div class="meta">${[d.type, d.status, d.author, chapters.length ? chapters.length + ' Chapter' : ''].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>
       <div class="chips">${(d.genres || []).map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>
-      <div class="actions">${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}`, 'Baca Chapter 1') : ''}
+      <div class="actions">${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
       ${chapters.length > 1 ? `<a class="btn ghost" href="/baca/${enc(chapters[0].chapterSlug)}?komik=${enc(slug)}" data-route>Chapter Terbaru</a>` : ''}</div>
       ${d.synopsis ? `<p class="synopsis">${esc(d.synopsis)}</p>` : ''}
       <section class="section"><div class="sechead">${icon('book')}<h2>Chapter (${chapters.length})</h2></div>
@@ -606,20 +680,19 @@ async function komikDetail(slug) {
 }
 
 async function chapterImages(chapterSlug) {
-  // Komiku chapter gambar sering kosong dari Railway; fallback Komikindo
-  // (slug sama / varian padding nomor) yang gambarnya terbukti tampil.
+  // API sudah fallback lintas sumber (Komiku/Komikindo/Komikcast/Komikstation)
+  // dan menandai deadImageHost bila host gambarnya terbukti mati.
   const variants = [chapterSlug];
   const m = chapterSlug.match(/^(.*-chapter-)(\d+(?:\.\d+)?)$/);
   if (m) {
-    variants.unshift(m[1] + m[2].padStart(3, '0'));
+    variants.push(m[1] + m[2].replace('.', '-'));
     variants.push(m[1] + String(Number(m[2])));
   }
-  for (const src of ['komikindo', 'komiku']) {
+  for (const src of ['komiku', 'komikindo']) {
     for (const slug of [...new Set(variants)]) {
       try {
         const d = (await api(`/${src}/chapter/${enc(slug)}`)).details;
-        const ok = d?.images?.length && !/voratoon|dondon/.test(d.images[0].url);
-        if (ok) return d;
+        if (d?.images?.length && !d.deadImageHost) return d;
       } catch { /* coba varian berikutnya */ }
     }
   }
