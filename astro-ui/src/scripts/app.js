@@ -560,7 +560,10 @@ async function animeDetail(id) {
 async function animeWatch(episodeId, animeId, isMovie = false) {
   setWorld('anime', 'home'); loading();
   const d = await api('/samehadaku/episode/' + enc(episodeId) + (isMovie ? '?movie=1' : ''));
-  const servers = (d.serverList?.length ? d.serverList : (d.embedList || []).map((url, i) => ({ label: 'Server ' + (i + 1), url })));
+  // Hanya http/https: URL javascript:/data: dari sumber scrape di iframe
+  // berjalan di origin Animeku (XSS). Donghua sudah memvalidasi serupa.
+  const okServer = (s) => { try { const u = new URL(s.url); return u.protocol === 'https:' || u.protocol === 'http:'; } catch { return false; } };
+  const servers = (d.serverList?.length ? d.serverList : (d.embedList || []).map((url, i) => ({ label: 'Server ' + (i + 1), url }))).filter(okServer);
   document.title = `${d.title} — Animeku`;
   view.innerHTML = `${crumbs([['Home', '/'], ['Anime', '/anime?list=terbaru'], ...(animeId ? [['Detail', '/anime/' + enc(animeId)]] : []), ['Tonton']])}
     <div class="playerwrap"><div class="frame" id="player"></div></div>

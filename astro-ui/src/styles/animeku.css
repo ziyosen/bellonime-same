@@ -449,3 +449,52 @@ body[data-world="komik"] .logomark .lg2{stop-color:#fca83c}
 body[data-world="komik"] .logomark .lg3{stop-color:#fbbf24}
 .logomark svg{width:36px;height:36px;display:block}
 @media(max-width:899px){.logomark svg{width:32px;height:32px}}
+
+/* ===== Home anime+donghua: ritme Zona Cinema 2026-12-20 =====
+   Bos: halaman depan terlalu sumpek, samakan dengan Zona. Hero lega
+   (62-76vh ala Zona), section pertama overlap gradasi hero, jarak antar
+   section besar, kartu poster 128/172px ala Zona, chip ringkas.
+   Struktur konten tidak diubah; komik/detail/watch tidak disentuh. */
+body[data-world="anime"] main:has(>.hero),body[data-world="donghua"] main:has(>.hero){padding-left:20px;padding-right:20px}
+body[data-world="anime"] .hero,body[data-world="donghua"] .hero{margin:0 -20px -64px;min-height:max(560px,68svh)}
+body[data-world="anime"] .hero::after,body[data-world="donghua"] .hero::after{background:linear-gradient(180deg,rgba(8,8,15,.42),rgba(8,8,15,.12) 30%,rgba(8,8,15,.55) 62%,rgba(8,8,15,.92) 88%,var(--bg))}
+body[data-world="anime"] .hero-in,body[data-world="donghua"] .hero-in{padding:132px 20px 118px}
+body[data-world="anime"] .hero h1,body[data-world="donghua"] .hero h1{font-size:clamp(30px,6vw,56px);line-height:1.04;margin:16px 0 14px;max-width:680px}
+body[data-world="anime"] .hero .badges,body[data-world="donghua"] .hero .badges{gap:9px}
+body[data-world="anime"] .hero .actions,body[data-world="donghua"] .hero .actions{gap:12px;margin-top:24px}
+body[data-world="anime"] .hero-dots,body[data-world="donghua"] .hero-dots{left:20px;bottom:84px}
+body[data-world="anime"] main:has(>.hero)>.section,body[data-world="donghua"] main:has(>.hero)>.section,
+body[data-world="anime"] main:has(>.hero)>.quicknav,body[data-world="donghua"] main:has(>.hero)>.quicknav{position:relative;z-index:3}
+body[data-world="anime"] main:has(>.hero) .section,body[data-world="donghua"] main:has(>.hero) .section{margin-top:48px;contain-intrinsic-size:auto 520px}
+body[data-world="anime"] main:has(>.hero)>.section:first-of-type,body[data-world="donghua"] main:has(>.hero)>.section:first-of-type{margin-top:0}
+body[data-world="anime"] main:has(>.hero) .sechead,body[data-world="donghua"] main:has(>.hero) .sechead{margin-bottom:18px;gap:12px}
+body[data-world="anime"] main:has(>.hero) .sechead h2,body[data-world="donghua"] main:has(>.hero) .sechead h2{font-size:20px}
+body[data-world="anime"] main:has(>.hero) .row,body[data-world="donghua"] main:has(>.hero) .row{grid-auto-columns:132px;gap:16px;padding:6px 2px 14px}
+body[data-world="anime"] main:has(>.hero) .grid,body[data-world="donghua"] main:has(>.hero) .grid{gap:24px 14px}
+body[data-world="anime"] main:has(>.hero) .card h3,body[data-world="donghua"] main:has(>.hero) .card h3{margin-top:11px;height:40px;font-size:13.5px}
+body[data-world="anime"] main:has(>.hero) .card .meta,body[data-world="donghua"] main:has(>.hero) .card .meta{margin-top:3px;font-size:11.5px}
+body[data-world="anime"] main:has(>.hero) .chiprow,body[data-world="donghua"] main:has(>.hero) .chiprow{gap:10px;padding-bottom:8px}
+body[data-world="anime"] main:has(>.hero) .chip,body[data-world="donghua"] main:has(>.hero) .chip{padding:10px 18px;min-height:44px;font-size:13.5px}
+body[data-world="anime"] main:has(>.hero) .quicknav,body[data-world="donghua"] main:has(>.hero) .quicknav{gap:10px;padding:4px 2px 2px}
+body[data-world="anime"] main:has(>.hero) .quicknav a,body[data-world="donghua"] main:has(>.hero) .quicknav a{padding:12px 20px;min-height:48px}
+body[data-world="anime"] main:has(>.hero) .top10,body[data-world="donghua"] main:has(>.hero) .top10{grid-auto-columns:164px;gap:18px;padding:12px 2px 16px}
+body[data-world="anime"] main:has(>.hero) .t10,body[data-world="donghua"] main:has(>.hero) .t10{padding-left:38px}
+body[data-world="anime"] main:has(>.hero) .daygrid,body[data-world="donghua"] main:has(>.hero) .daygrid{gap:14px}
+body[data-world="anime"] main:has(>.hero) .daycard,body[data-world="donghua"] main:has(>.hero) .daycard{padding:20px}
+body[data-world="anime"] main:has(>.hero) .rank,body[data-world="donghua"] main:has(>.hero) .rank{padding:12px}
+body[data-world="anime"] main:has(>.hero) .tabs,body[data-world="donghua"] main:has(>.hero) .tabs{gap:10px;padding-bottom:10px}
+@media(min-width:900px){
+  body[data-world="anime"] main:has(>.hero),body[data-world="donghua"] main:has(>.hero){padding-left:28px;padding-right:28px}
+  body[data-world="anime"] .hero,body[data-world="donghua"] .hero{margin:0 -28px -80px;min-height:max(640px,78vh)}
+  body[data-world="anime"] .hero-in,body[data-world="donghua"] .hero-in{padding:160px 28px 148px}
+  body[data-world="anime"] .hero-dots,body[data-world="donghua"] .hero-dots{left:28px;bottom:104px}
+  body[data-world="anime"] .hero-arrows,body[data-world="donghua"] .hero-arrows{right:28px;bottom:92px}
+  body[data-world="anime"] main:has(>.hero) .section,body[data-world="donghua"] main:has(>.hero) .section{margin-top:56px}
+  body[data-world="anime"] main:has(>.hero)>.section:first-of-type,body[data-world="donghua"] main:has(>.hero)>.section:first-of-type{margin-top:0}
+  body[data-world="anime"] main:has(>.hero) .sechead h2,body[data-world="donghua"] main:has(>.hero) .sechead h2{font-size:23px}
+  body[data-world="anime"] main:has(>.hero) .row,body[data-world="donghua"] main:has(>.hero) .row{grid-auto-columns:172px;gap:18px}
+  body[data-world="anime"] main:has(>.hero) .grid,body[data-world="donghua"] main:has(>.hero) .grid{gap:30px 18px}
+  body[data-world="anime"] main:has(>.hero) .top10,body[data-world="donghua"] main:has(>.hero) .top10{grid-auto-columns:204px;gap:20px}
+  body[data-world="anime"] main:has(>.hero) .daygrid,body[data-world="donghua"] main:has(>.hero) .daygrid{gap:16px}
+}
+@media(min-width:900px){.sbox{flex:0 1 300px}.navlinks{gap:2px}.navlinks a{padding:9px 11px;font-size:14px}}

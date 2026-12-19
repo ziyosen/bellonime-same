@@ -3,7 +3,7 @@
 // /tonton/..., /baca/...) disajikan index.html, routing di client.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'dist');
@@ -15,7 +15,82 @@ const types = {
   '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2',
 };
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1\]?)/i;
+// Host privat/loopback/link-local/metadata, termasuk IPv4-mapped IPv6
+// (::ffff:7f00:1) dan CGNAT — regex lama melewatkan bentuk-bentuk ini.
+function isPrivateHost(h) {
+  h = String(h || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')
+    || h.endsWith('.internal') || h.endsWith('.home.arpa')) return true;
+  if (h.includes(':')) {
+    if (h === '::1' || h === '::' || /^fe[89ab]/.test(h) || /^f[cd]/.test(h)) return true;
+    const mapped = /^::ffff:(.+)$/.exec(h);
+    if (mapped) {
+      const tail = mapped[1];
+      if (tail.includes('.')) return isPrivateHost(tail);
+      const parts = tail.split(':');
+      if (parts.length === 2) {
+        const n = (parseInt(parts[0], 16) << 16) + parseInt(parts[1], 16);
+        return isPrivateHost([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'));
+      }
+      return true;
+    }
+    return false;
+  }
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+  if (!m) return false;
+  const a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+  return a === 0 || a === 10 || a === 127 || a >= 224
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && (b === 168 || b === 0))
+    || (a === 198 && (b === 18 || b === 19));
+}
+
+// Rate limit /img per IP (proxy gambar terbuka = risiko bandwidth/SSRF
+// publik). IP asli dari cf-connecting-ip hanya bila socket loopback
+// (tunnel Cloudflare); selain itu entri terakhir X-Forwarded-For.
+const rlMap = new Map();
+function clientIp(req) {
+  const sock = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (cf && (isPrivateHost(sock) || sock === '::1')) return cf.slice(0, 64);
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return (xff.length ? xff[xff.length - 1] : sock).slice(0, 64) || 'unknown';
+}
+function rateLimit(req, max, windowMs) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  let e = rlMap.get(ip);
+  if (!e || now > e.reset) { e = { count: 0, reset: now + windowMs }; rlMap.set(ip, e); }
+  e.count++;
+  if (rlMap.size > 5000) for (const [k, v] of rlMap) if (now > v.reset) rlMap.delete(k);
+  return e.count <= max;
+}
+
+// Fetch gambar dengan revalidasi redirect per hop: tetap https dan
+// bukan host privat (redirect ke http://169.254... = SSRF internal).
+async function fetchImageChecked(target, referer) {
+  let current = target.toString();
+  for (let hop = 0; hop <= 5; hop++) {
+    const u = new URL(current);
+    if (u.protocol !== 'https:' || isPrivateHost(u.hostname)) throw new Error('blocked');
+    const r = await fetch(current, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Accept: 'image/*',
+        ...(referer ? { Referer: referer } : {}),
+      },
+      redirect: 'manual', signal: AbortSignal.timeout(20000),
+    });
+    if (![301, 302, 303, 307, 308].includes(r.status)) return r;
+    const loc = r.headers.get('location');
+    if (!loc || hop === 5) return r;
+    try { if (r.body) await r.body.cancel(); } catch {}
+    current = new URL(loc, u).toString();
+  }
+  throw new Error('too many redirects');
+}
 
 // Referer per-host: CDN gambar Komikindo (*.lol/*.asia/ss.*) menjawab
 // 403 bila Referer = origin CDN itu sendiri (terbukti 2026-12-19:
@@ -34,17 +109,13 @@ async function imageProxy(req, res, url) {
   // proxy same-origin tanpa header itu membuat gambar tampil.
   let target;
   try { target = new URL((url.searchParams.get('u') || '').replace(/ /g, '%20')); } catch { target = null; }
-  if (!target || target.protocol !== 'https:' || PRIVATE_HOST.test(target.hostname)) {
+  if (!rateLimit(req, 600, 60000)) {
+    res.writeHead(429, { 'Content-Type': 'text/plain', 'Retry-After': '60' }); return res.end('Too Many Requests');
+  }
+  if (!target || target.protocol !== 'https:' || isPrivateHost(target.hostname)) {
     res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
   }
-  const fetchImage = (referer) => fetch(target, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      Accept: 'image/*',
-      ...(referer ? { Referer: referer } : {}),
-    },
-    redirect: 'follow', signal: AbortSignal.timeout(20000),
-  });
+  const fetchImage = (referer) => fetchImageChecked(target, referer);
   let upstream;
   try {
     const referer = refererFor(target.hostname);
@@ -61,14 +132,25 @@ async function imageProxy(req, res, url) {
   if (!upstream.ok || !type.startsWith('image/')) {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
   }
+  // Cap ukuran SAAT membaca (sebelumnya arrayBuffer penuh dulu baru cek:
+  // upstream bisa mengirim GB dan menghabiskan memori).
+  if (parseInt(upstream.headers.get('content-length'), 10) > 15 * 1024 * 1024) {
+    res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Too Large');
+  }
   let body;
   try {
-    body = Buffer.from(await upstream.arrayBuffer());
+    const chunks = []; let total = 0;
+    for await (const chunk of upstream.body) {
+      total += chunk.length;
+      if (total > 15 * 1024 * 1024) {
+        try { await upstream.body.cancel(); } catch {}
+        res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Too Large');
+      }
+      chunks.push(chunk);
+    }
+    body = Buffer.concat(chunks);
   } catch {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
-  }
-  if (body.length > 15 * 1024 * 1024) {
-    res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Too Large');
   }
   res.writeHead(200, {
     'Content-Type': type, 'Cache-Control': 'public, max-age=86400',
@@ -79,17 +161,38 @@ async function imageProxy(req, res, url) {
 
 createServer(async (req, res) => {
   try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'Content-Type': 'text/plain' }); return res.end('Method Not Allowed');
+    }
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/img') return await imageProxy(req, res, url);
+    // File sensitif / dotfile: 404 jujur, jangan SPA fallback 200
+    // (/.env, /package.json, /.git/config sebelumnya balas 200 index).
+    if (/(^|\/)\.|\.(env|map|b64|lock|ya?ml|toml)$/i.test(url.pathname)
+      || /\/(package(-lock)?\.json|server\.mjs)$/.test(url.pathname)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff' });
+      return res.end('Not Found');
+    }
     let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
-    let file = join(root, path);
+    let file = resolve(join(root, path));
+    if (file !== root && !file.startsWith(root + sep)) file = join(root, 'index.html');
     try {
       const s = await stat(file);
       if (s.isDirectory()) file = join(file, 'index.html');
     } catch {
       file = join(root, 'index.html'); // SPA fallback
     }
-    const body = await readFile(file);
+    let body;
+    try { body = await readFile(file); }
+    catch {
+      // Direktori tanpa index / aset hilang: 404, bukan 500.
+      if (extname(url.pathname)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff' });
+        return res.end('Not Found');
+      }
+      file = join(root, 'index.html');
+      body = await readFile(file);
+    }
     const ext = extname(file);
     res.writeHead(200, {
       'Content-Type': types[ext] || 'application/octet-stream',
@@ -98,6 +201,9 @@ createServer(async (req, res) => {
         : 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     });
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
