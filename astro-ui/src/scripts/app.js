@@ -567,9 +567,20 @@ async function animeWatch(episodeId, animeId) {
       `<button class="server${i === 0 ? ' on' : ''}" data-server="${i}">${esc(s.label || 'Server ' + (i + 1))}</button>`).join('')}</div>
     <div id="epnav"></div>`;
   const player = document.getElementById('player');
-  const setServer = (i) => {
+  let serverTimer = null;
+  const setServer = (i, auto = false) => {
+    clearTimeout(serverTimer);
     player.innerHTML = `<iframe src="${esc(servers[i].url)}" allowfullscreen allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer" title="Player ${esc(d.title)}"></iframe>`;
     view.querySelectorAll('[data-server]').forEach((b, j) => b.classList.toggle('on', j === i));
+    // Iframe gagal muat / tidak selesai dalam 15 dtk: pindah server
+    // berikutnya otomatis (sekali per server, tidak berputar).
+    const frame = player.querySelector('iframe');
+    let loaded = false;
+    frame.addEventListener('load', () => { loaded = true; clearTimeout(serverTimer); });
+    const nextServer = () => { if (i + 1 < servers.length) setServer(i + 1, true); };
+    frame.addEventListener('error', nextServer);
+    if (!auto || i + 1 < servers.length)
+      serverTimer = setTimeout(() => { if (!loaded) nextServer(); }, 15000);
   };
   if (servers.length) setServer(0); else player.innerHTML = '<div class="state"><h2>Sumber video kosong</h2><p>Coba episode lain ya.</p></div>';
   view.querySelectorAll('[data-server]').forEach((b) => b.addEventListener('click', () => setServer(Number(b.dataset.server))));
