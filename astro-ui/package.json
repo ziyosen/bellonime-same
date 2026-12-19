@@ -1,0 +1,1 @@
+{"dependencies":{"astro":"^5.0.0"},"name":"animeku-astro-ui","private":true,"scripts":{"build":"astro build","dev":"astro dev","preview":"astro preview","start":"node server.mjs"},"type":"module","version":"2.0.0"}
