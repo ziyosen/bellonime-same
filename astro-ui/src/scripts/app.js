@@ -49,6 +49,11 @@ function setWorld(world, navKey) {
   document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === navKey));
   document.getElementById('q').placeholder =
     world === 'donghua' ? 'Cari donghua...' : world === 'komik' ? 'Cari komik...' : 'Cari anime...';
+  const stops = world === 'donghua' ? ['#c4b5fd', '#d8a7f8', '#e879f9']
+    : world === 'komik' ? ['#fb923c', '#fca83c', '#fbbf24'] : ['#22d3ee', '#818cf8', '#c084fc'];
+  const fav = document.querySelector('link[rel="icon"]');
+  if (fav) fav.href = 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${stops[0]}"/><stop offset=".55" stop-color="${stops[1]}"/><stop offset="1" stop-color="${stops[2]}"/></linearGradient></defs><path fill="url(#g)" d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 2v2h2V5H7zm8 0v2h2V5h-2zM7 19v2h2v-2H7zm8 0v2h2v-2h-2zM10 9.5v5l4.5-2.5L10 9.5z"/></svg>`);
 }
 const loading = (head) => {
   view.innerHTML = `${head || ''}<div class="section"><div class="grid">${'<div class="skel"></div>'.repeat(14)}</div></div>`;

@@ -437,8 +437,15 @@ footer{border-top:1px solid var(--line);text-align:left;padding:44px 20px 36px;c
   .footbottom{flex-direction:column;align-items:flex-start;gap:4px;margin-top:28px}
 }
 
-/* Logo ikon film Zona Cinema (koreksi Bos 2026-12-20): ikon oren persis
-   Zona Cinema di semua dunia, bukan teks ZC. */
-.logomark{background:none;box-shadow:none;color:#f97316}
+/* Logo ikon film Zona Cinema (koreksi Bos 2026-12-20): ikon Zona Cinema, warna mengikuti
+   aksen teks Animeku per dunia, bukan teks ZC. */
+.logomark{background:none;box-shadow:none}
+.logomark .lg1{stop-color:#22d3ee}.logomark .lg2{stop-color:#818cf8}.logomark .lg3{stop-color:#c084fc}
+body[data-world="donghua"] .logomark .lg1{stop-color:#c4b5fd}
+body[data-world="donghua"] .logomark .lg2{stop-color:#d8a7f8}
+body[data-world="donghua"] .logomark .lg3{stop-color:#e879f9}
+body[data-world="komik"] .logomark .lg1{stop-color:#fb923c}
+body[data-world="komik"] .logomark .lg2{stop-color:#fca83c}
+body[data-world="komik"] .logomark .lg3{stop-color:#fbbf24}
 .logomark svg{width:36px;height:36px;display:block}
 @media(max-width:899px){.logomark svg{width:32px;height:32px}}
