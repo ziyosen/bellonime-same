@@ -417,3 +417,27 @@ body.reading .readerend{padding-bottom:8px}
   .dhead-info .chips{grid-column:1/-1}
   .dhead-info .actions{grid-column:1/-1;grid-template-columns:1fr 1fr;margin:2px 0}
 }
+
+/* ===== Footer berkelompok 2026-12-20: tidak numpuk lagi ===== */
+footer{border-top:1px solid var(--line);text-align:left;padding:44px 20px 36px;color:var(--muted);background:linear-gradient(180deg,transparent,rgba(14,14,28,.55))}
+.footwrap{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:36px 48px}
+.footbrand p{margin-top:10px;font-size:14px;line-height:1.7;max-width:34ch}
+.footlogo{justify-content:flex-start;margin-bottom:0}
+.footgroup{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.footgroup h3{font-size:12px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--text);margin-bottom:12px}
+.footgroup a{font-size:14.5px;font-weight:700;padding:7px 0;min-height:36px;display:inline-flex;align-items:center;transition:color .18s,transform .18s}
+.footgroup a:hover{color:var(--accent);transform:translateX(3px)}
+.footbottom{max-width:1100px;margin:36px auto 0;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;justify-content:space-between;font-size:13.5px}
+.footbottom a{color:var(--accent);font-weight:800;padding:6px 0}
+@media(max-width:699px){
+  footer{padding:36px 20px 28px}
+  .footwrap{grid-template-columns:1fr 1fr;gap:28px 24px}
+  .footbrand{grid-column:1/-1}
+  .footbrand p{max-width:none}
+  .footbottom{flex-direction:column;align-items:flex-start;gap:4px;margin-top:28px}
+}
+
+/* Logo ZC Zona Cinema (perintah Bos 2026-12-20): oren Zona di semua dunia,
+   nama Animeku + aksen dunia tetap. */
+.logomark{background:linear-gradient(135deg,#c2410c,#ea580c);font-size:14px;font-weight:900;letter-spacing:.02em;box-shadow:0 6px 18px rgba(234,88,12,.45)}
+@media(max-width:899px){.logomark{font-size:12.5px}}
