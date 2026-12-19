@@ -498,3 +498,143 @@ body[data-world="anime"] main:has(>.hero) .tabs,body[data-world="donghua"] main:
   body[data-world="anime"] main:has(>.hero) .daygrid,body[data-world="donghua"] main:has(>.hero) .daygrid{gap:16px}
 }
 @media(min-width:900px){.sbox{flex:0 1 300px}.navlinks{gap:2px}.navlinks a{padding:9px 11px;font-size:14px}}
+
+/* ===== Pola Zona Cinema persis 2026-12-20 (perintah Bos) =====
+   Header rata tanpa pill gede, hero poster kecil+info bertingkat,
+   tombol kotak ramping, section polos, bottom nav rata tipis.
+   Berlaku anime+donghua+komik; aksen warna per dunia tetap. */
+:root{--bg:#000;--bg2:#0c0c0d;--surface:#101014;--surface2:#18181f;--line:rgba(255,255,255,.09);--muted:#94a3b8;--radius:11px;--nav-h:58px}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+@media(min-width:900px){body{padding-bottom:0}}
+main{padding:0 16px 48px}
+@media(min-width:900px){main{padding:0 24px 56px}}
+
+/* Header rata */
+#nav{top:0;left:0;right:0;border-radius:0;background:linear-gradient(180deg,rgba(0,0,0,.72),transparent);border:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+#nav.scrolled{background:rgba(5,5,8,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+#nav nav{height:58px;padding:0 16px;gap:14px}
+.logo{font-size:20px;gap:7px}
+.logomark{width:26px;height:26px;border-radius:0}
+.logomark svg{width:26px;height:26px}
+.sbox{height:38px;border-radius:9px;background:rgba(255,255,255,.09);border-color:var(--line);padding:0 12px}
+.sbox input{font-size:13.5px}
+.navlinks a{padding:8px 12px;border-radius:8px;font-size:14px;min-height:40px}
+.navlinks a.on{background:none;color:var(--accent)}
+@media(max-width:899px){
+  #nav{top:0;left:0;right:0;border-radius:0;border:0}
+  #nav nav{height:56px;padding:0 14px;gap:12px}
+  .logo{font-size:18px}.logomark{width:24px;height:24px}.logomark svg{width:24px;height:24px}
+  .sbox{height:37px;background:rgba(255,255,255,.09)}
+}
+@media(min-width:900px){#nav nav{padding:0 24px}.sbox{flex:0 1 280px}}
+
+/* Hero ala Zona: poster kecil + info bertingkat */
+.hero{margin:0 -16px -90px;min-height:62vh}
+@media(min-width:900px){.hero{margin:0 -24px -90px;min-height:76vh}}
+.hero-slide img{filter:brightness(.55) saturate(1.25);transform:none;transition:none}
+.hero::after{background:linear-gradient(90deg,rgba(0,0,0,.72),transparent 55%),linear-gradient(0deg,var(--bg) 2%,transparent 45%),linear-gradient(180deg,rgba(0,0,0,.5),transparent 30%)}
+.hero-glow{display:none}
+.hero-in{padding:84px 18px 132px;display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+@media(min-width:900px){.hero-in{flex-direction:row;align-items:flex-end;gap:34px;padding:110px 24px 150px}}
+.hero-poster{width:130px;flex-shrink:0;border-radius:14px;overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.1)}
+.hero-poster img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+@media(min-width:900px){.hero-poster{width:210px}}
+.hero-txt{max-width:640px;min-width:0}
+.hero-kicker{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent)}
+.hero-kicker::before{content:"";width:20px;height:2.5px;background:var(--grad);border-radius:2px}
+.hero h1{font-size:clamp(30px,5.4vw,60px);line-height:1.02;letter-spacing:-.03em;margin:12px 0 12px}
+.hero-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13.5px;font-weight:600;color:#d0d0da;margin-bottom:10px}
+.hero-meta i{width:4px;height:4px;border-radius:50%;background:#6a6a78;flex-shrink:0}
+.hero-meta .hs{color:var(--amber);font-weight:800}
+.hero-desc{font-size:14px;line-height:1.65;color:#b9b9c6;max-width:560px;margin-bottom:20px}
+.hero .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:0}
+.hero-dots{left:18px;bottom:104px;gap:7px}
+@media(min-width:900px){.hero-dots{left:24px;bottom:118px}.hero-arrows{right:24px;bottom:104px}}
+.hero-dots button{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35)}
+.hero-dots button.on{width:8px;background:var(--accent);transform:scale(1.3)}
+.hero-arrows button{width:40px;height:40px;border-radius:9px}
+
+/* Tombol kotak ramping */
+.btn{border-radius:9px;padding:11px 24px;min-height:46px;font-size:15px;font-weight:800;box-shadow:none}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.hero .btn{background:linear-gradient(135deg,#fff,#e6e6ee);color:#0b0b0f}
+.hero .btn:hover{box-shadow:0 12px 28px rgba(255,255,255,.22)}
+.btn.ghost{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.16);color:#fff;backdrop-filter:none}
+.btn.ghost:hover{background:rgba(255,255,255,.26)}
+
+/* Section polos + SEMUA pill aksen ala Zona */
+.section{margin-top:34px}
+.sechead{gap:0;margin-bottom:14px}
+.sechead .sic{display:none}
+.sechead h2{font-size:19px;font-weight:900;letter-spacing:-.01em}
+@media(min-width:900px){.sechead h2{font-size:22px}}
+.sechead .more{background:var(--accent);color:#0b0b0f;font-size:11.5px;padding:6px 14px;border-radius:8px;letter-spacing:.04em}
+.sechead .more:hover{color:#0b0b0f;filter:brightness(1.12)}
+main:has(>.hero)>.section,main:has(>.hero)>.quicknav{position:relative;z-index:3}
+main:has(>.hero) .section{margin-top:40px}
+main:has(>.hero)>.section:first-of-type{margin-top:0}
+
+/* Chip / tab / quicknav ramping */
+.chip{padding:8px 15px;min-height:38px;font-size:13px;background:var(--surface)}
+.chip:hover{border-color:var(--accent);background:var(--surface2);color:#fff}
+.chip.on{background:var(--grad);color:#fff}
+.tab{padding:8px 16px;min-height:40px;border-radius:9px;font-size:13.5px}
+.quicknav{gap:8px;padding:0 0 2px}
+.quicknav a{padding:9px 16px;min-height:42px;border-radius:9px;font-size:13.5px;background:var(--surface)}
+
+/* Kartu ritme Zona */
+.row{grid-auto-columns:122px;gap:13px;padding:4px 2px 8px}
+@media(min-width:900px){.row{grid-auto-columns:158px;gap:16px}}
+.grid{gap:20px 12px}
+@media(min-width:900px){.grid{gap:26px 16px}}
+.card{border-radius:11px}
+.card:hover{transform:translateY(-3px)}
+.card .poster,.card.komik .poster{border-radius:11px;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.card:hover .poster{box-shadow:0 12px 28px rgba(0,0,0,.5)}
+.card h3{font-size:13px;margin-top:8px;height:37px}
+.card .meta{font-size:11px}
+.badge-ep{left:7px;bottom:7px;font-size:10.5px;padding:3px 8px;border-radius:6px;box-shadow:none}
+.badge-score{right:7px;top:7px;font-size:11px;padding:3px 7px;border-radius:6px}
+.badge-type{left:7px;top:7px;font-size:10px;padding:3px 7px;border-radius:6px}
+.card .playhover span{width:44px;height:44px}
+.top10{grid-auto-columns:146px;gap:14px}
+@media(min-width:900px){.top10{grid-auto-columns:180px}}
+.t10{padding-left:30px}
+.t10 .num{font-size:84px;bottom:22px}
+.t10 .poster{border-radius:11px}
+.daycard{border-radius:12px;padding:16px}
+.rank{border-radius:10px;padding:8px 10px}
+.uprow{border-radius:12px}
+.upch{border-radius:6px}
+
+/* Detail / watch / reader: kotak ramping juga */
+.crumbs{margin-top:74px}
+@media(min-width:900px){.crumbs{margin-top:78px}}
+.pagehead{margin-top:84px}
+@media(min-width:900px){.pagehead{margin-top:92px}}
+.dhead{border-radius:14px}
+.dhead-poster{border-radius:12px}
+.dhead-info .meta span{border-radius:6px;padding:4px 10px}
+.dhead-info .chip{min-height:34px;padding:6px 12px}
+.serverbox{border-radius:12px}
+.server{border-radius:9px;min-height:44px}
+.ep{border-radius:9px;min-height:46px}
+.chapter{border-radius:9px}
+.filterbox{border-radius:9px}
+.subtag{border-radius:6px}
+@media(min-width:900px){.playerwrap{border-radius:12px}}
+
+/* Bottom nav rata tipis */
+.bottomnav{left:0;right:0;bottom:0;border-radius:0;border:0;border-top:1px solid var(--line);background:rgba(10,10,14,.94);padding:4px 2px calc(4px + env(safe-area-inset-bottom));box-shadow:none}
+.bnav{min-height:50px;padding:6px 0 4px;font-size:10.5px;border-radius:8px;gap:3px}
+.bnav svg{width:21px;height:21px}
+.bnav.on{color:var(--accent);background:rgba(255,255,255,.06)}
+.bnav[data-nav="donghua"].on{color:#c4b5fd;background:rgba(255,255,255,.06)}
+.bnav[data-nav="komik"].on{color:#fdba74;background:rgba(255,255,255,.06)}
+@media(max-width:899px){main{padding-bottom:36px}footer{padding-bottom:28px}}
+
+@media(min-width:900px){.sbox{margin:0 0 0 auto}.navlinks{margin-left:8px}}
+
+.hero-poster{position:relative;aspect-ratio:2/3;background:var(--surface2)}
+.hero-poster img{position:relative;z-index:1;height:100%}
+.hero-poster .noposter{position:absolute;inset:0}

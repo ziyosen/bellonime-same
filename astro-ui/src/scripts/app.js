@@ -103,7 +103,7 @@ const animeCard = (a) => card({
   score: a.score, typeBadge: a.type === 'Movie' ? 'Movie' : '',
   meta: [esc(a.type || 'TV'), statusMeta(a.status)].filter(Boolean).join(' • '),
 });
-const px = (u) => u && /anichin\./.test(u) ? '/img?u=' + enc(u) : u; // poster anichin anti-hotlink
+const px = (u) => u && /anichin\.|komiku\.|voratoon|dondon/.test(u) ? '/img?u=' + enc(u) : u; // poster anichin anti-hotlink
 const initial = (t) => (String(t || '?').trim()[0] || '?').toUpperCase();
 const donghuaCard = (a) => card({
   href: '/donghua/' + enc(a.slug), title: a.title, poster: px(a.poster), cls: 'donghua', ph: initial(a.title),
@@ -121,7 +121,7 @@ const komikCard = (m) => card({
 
 function section(title, iconName, inner, moreHref) {
   if (!inner) return '';
-  return `<section class="section"><div class="sechead">${icon(iconName)}<h2>${esc(title)}</h2>${moreHref ? `<a class="more" href="${moreHref}" data-route>Semua ›</a>` : ''}</div>${inner}</section>`;
+  return `<section class="section"><div class="sechead"><h2>${esc(title)}</h2>${moreHref ? `<a class="more" href="${moreHref}" data-route>Semua ›</a>` : ''}</div>${inner}</section>`;
 }
 const rowOf = (items, fn) => items?.length ? `<div class="row">${items.map(fn).join('')}</div>` : '';
 const gridOf = (items, fn) => items?.length ? `<div class="grid">${items.map(fn).join('')}</div>` : '';
@@ -215,18 +215,25 @@ function mountHero(items, hrefOf, kicker, secondBtn, opts = {}) {
   let cur = 0;
   const paint = () => {
     const a = slides[cur];
+    const world = document.body.dataset.world;
+    const desc = world === 'komik'
+      ? 'Klik baca untuk mulai membaca. Komik bahasa Indonesia siap dibaca langsung di Animeku.'
+      : `Klik putar untuk mulai menonton. ${world === 'donghua' ? 'Donghua' : 'Anime'} subtitle Indonesia siap ditonton langsung di Animeku.`;
+    const epTxt = opts.badgeOf ? opts.badgeOf(a) : (a.episode ? 'Ep ' + a.episode : '');
     document.getElementById('hero-in').innerHTML = `
-      <span class="spot">✦ ${esc(kicker)}</span>
-      <h1>${esc(a.title)}</h1>
-      <div class="badges">
-        ${a.score ? `<span class="pill score">★ ${esc(a.score)}</span>` : ''}
-        ${opts.badgeOf ? (opts.badgeOf(a) ? `<span class="pill ep">${esc(opts.badgeOf(a))}</span>` : '')
-          : a.episode ? `<span class="pill ep">Ep ${esc(a.episode)}</span>` : ''}
-        <span class="pill">${esc([a.type, a.status].filter(Boolean).join(' • ') || 'Sub Indo')}</span>
-      </div>
-      <div class="actions">
-        <a class="btn" href="${hrefOf(a)}" data-route><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>${esc(opts.cta || 'Tonton Sekarang')}</a>
-        ${secondBtn || ''}
+      <div class="hero-poster"><div class="noposter ph"><span class="ph-init">${esc(initial(a.title))}</span><span class="ph-title">${esc(a.title)}</span></div>${a.poster ? `<img src="${esc(px(a.poster))}" alt="${esc(a.title)}" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</div>
+      <div class="hero-txt">
+        <span class="hero-kicker">${esc(kicker)}</span>
+        <h1>${esc(a.title)}</h1>
+        <p class="hero-meta">
+          ${a.score ? `<span class="hs">★ ${esc(a.score)}</span>` : ''}
+          ${[...new Set([a.type, a.status, epTxt, 'Sub Indo'].filter(Boolean).map((m) => String(m).replace('● ','')))].map((m) => `<span>${esc(m)}</span>`).join('<i></i>')}
+        </p>
+        <p class="hero-desc">${desc}</p>
+        <div class="actions">
+          <a class="btn" href="${hrefOf(a)}" data-route><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>${esc(opts.cta || 'Putar')}</a>
+          ${secondBtn || ''}
+        </div>
       </div>`;
     hero.querySelectorAll('[data-slide]').forEach((s, i) => s.classList.toggle('on', i === cur));
     hero.querySelectorAll('[data-dot]').forEach((d, i) => d.classList.toggle('on', i === cur));
@@ -487,7 +494,7 @@ async function komikHome() {
       (m) => m.latestChapter ? 'CH ' + m.latestChapter : ''), '/komik?list=populer')}`;
   mountHero(popular.length ? popular : latest, kHref, 'Komik Populer',
     '<a class="btn ghost" href="/komik?list=terbaru" data-route>Update Terbaru</a>',
-    { cta: 'Baca Sekarang', badgeOf: (m) => m.latestChapter ? 'CH ' + m.latestChapter : '' });
+    { cta: 'Baca', badgeOf: (m) => m.latestChapter ? 'CH ' + m.latestChapter : '' });
 }
 const KOMIK_LISTS = {
   populer: ['Komik Populer', 'Paling banyak dibaca saat ini.', '/komiku/popular'],
