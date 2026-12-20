@@ -486,7 +486,7 @@ async function komikHome() {
     ${section('Update Terbaru', 'refresh', updateList ? `<div class="uplist">${updateList}</div>` : '', '/komik?list=terbaru')}
     ${section('Top 10 Komik', 'flame', top10Of(popular, kHref, (m) => m.poster), '/komik?list=populer')}
     ${section('Komik Populer', 'crown', gridOf(popular.slice(0, 12), komikCard), '/komik?list=populer')}
-    ${section('Genre Komik', 'tag', genreChips(genrePick, '/komik/genre'))}
+    ${section('Genre Komik', 'tag', genreChips(genrePick, '/komik/genre'), '/komik/genre')}
     ${section('Sedang Berjalan', 'play', rowOf(ongoing.slice(0, 14), komikCard), '/komik?list=berjalan')}
     ${section('Tamat', 'check', rowOf(completed.slice(0, 14), komikCard), '/komik?list=tamat')}
     ${section('Ranking Populer', 'chart', rankOf(popular, kHref, (m) => m.poster,
@@ -512,7 +512,25 @@ async function komikList(list) {
     fetchPage: paged(path, 'mangaList'), cardFn: komikCard,
   });
 }
+async function komikGenreIndex() {
+  setWorld('komik', 'komik'); loading();
+  const genres = await settle('/komiku/genres', { genreList: [] });
+  const pick = pickGenres(genres.genreList,
+    ['action', 'fantasy', 'martial-arts', 'romance', 'comedy', 'adventure', 'drama', 'isekai', 'supernatural', 'horror', 'mystery', 'school', 'sci-fi', 'historical', 'magic', 'monster']);
+  view.innerHTML = `<div class="pagehead"><h1>Genre Komik</h1></div>
+    ${section('Genre Umum', 'tag', genreChips(pick, '/komik/genre'))}
+    ${section('Dewasa 18+', 'flame', '<div class="chiprow"><a class="chip" href="/komik/dewasa" data-route>Komik Dewasa 18+</a></div>')}`;
+}
+async function komikDewasa() {
+  await listPage({
+    world: 'komik', nav: 'komik', title: 'Komik Dewasa 18+',
+    sub: 'Khusus dewasa, terpisah dari katalog komik umum.',
+    fetchPage: paged('/komiku/dewasa', 'mangaList'),
+    cardFn: (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug }),
+  });
+}
 async function komikGenre(id) {
+  if (!id) return komikGenreIndex();
   const name = id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   await listPage({
     world: 'komik', nav: 'komik', title: 'Komik: ' + name, sub: 'Komik genre ' + name + ' bahasa Indonesia.',
@@ -797,15 +815,15 @@ async function donghuaWatch(slug, ep) {
   else player.innerHTML = '<div class="state"><h2>Sumber video kosong</h2><p>Coba episode lain ya.</p></div>';
 }
 
-async function komikDetail(slug) {
+async function komikDetail(slug, adult = false) {
   setWorld('komik', 'komik'); loading();
-  const d = (await api('/komiku/manga/' + enc(slug))).details;
+  const d = (await api((adult ? '/komiku/dewasa/manga/' : '/komiku/manga/') + enc(slug))).details;
   const chapters = [...(d.chapters || [])].sort((a, b) => b.chapter - a.chapter);
   const title = String(d.title || '').replace(/^komik\s+/i, '');
   // Poster detail dari host sumber (komikindo dkk) anti-hotlink: lewat proxy.
   const poster = d.poster ? '/img?u=' + enc(d.poster) : '';
   document.title = `${title} — Animeku`;
-  const chapterRow = (c) => `<a class="chapter" data-ch="${c.chapter}" href="/baca/${enc(c.chapterSlug)}?komik=${enc(slug)}" data-route>
+  const chapterRow = (c) => `<a class="chapter" data-ch="${c.chapter}" href="/baca/${enc(c.chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}" data-route>
       <span class="chnum">${esc(c.chapter)}</span>
       <span class="chlabel">${esc((c.label || 'Chapter ' + c.chapter).replace(/^chapter (awal|baru)\s+/i, ''))}</span>
       <small>Baca ›</small></a>`;
@@ -813,9 +831,9 @@ async function komikDetail(slug) {
   ${detailHead({
     poster, title,
     meta: [d.type, d.status, chapters.length ? chapters.length + ' Chapter' : '', d.author ? 'Oleh ' + d.author.split(',')[0] : ''],
-    genres: (d.genres || []).map((g) => ({ label: g, href: '/komik/genre/' + enc(slugifyGenre(g)) })),
-    actions: `${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
-      ${chapters.length > 1 ? `<a class="btn ghost" href="/baca/${enc(chapters[0].chapterSlug)}?komik=${enc(slug)}" data-route>Chapter ${chapters[0].chapter} Terbaru</a>` : ''}`,
+    genres: (d.genres || []).map((g) => ({ label: g, href: adult ? '/komik/dewasa' : '/komik/genre/' + enc(slugifyGenre(g)) })),
+    actions: `${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
+      ${chapters.length > 1 ? `<a class="btn ghost" href="/baca/${enc(chapters[0].chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}" data-route>Chapter ${chapters[0].chapter} Terbaru</a>` : ''}`,
     synopsis: d.synopsis,
   })}
   <section class="section"><div class="sechead">${icon('book')}<h2>Daftar Chapter (${chapters.length})</h2>
@@ -862,9 +880,9 @@ async function chapterImages(chapterSlug) {
   return dead;
 }
 
-async function komikRead(chapterSlug, komikSlug) {
+async function komikRead(chapterSlug, komikSlug, adult = false) {
   setWorld('komik', 'komik'); loading();
-  const d = await chapterImages(chapterSlug);
+  const d = adult ? (await api('/komiku/dewasa/chapter/' + enc(chapterSlug))).details : await chapterImages(chapterSlug);
   if (!d) return fail('Gambar chapter ini belum tersedia dari sumbernya.');
   const title = String(d.title || '').replace(/^komik\s+/i, '');
   document.title = `${title} — Animeku`;
@@ -874,7 +892,7 @@ async function komikRead(chapterSlug, komikSlug) {
   const num = m ? Number(m[2]) : 0;
   const readerNav = `<div class="readernav compact">
     ${nav(num - 1, '‹ Sebelumnya', 'ghost')}
-    ${komikSlug ? `<a class="btn ghost mid" href="/komik/${enc(komikSlug)}" data-route>Semua Chapter</a>` : '<span></span>'}
+    ${komikSlug ? `<a class="btn ghost mid" href="/komik/${adult ? 'dewasa/' : ''}${enc(komikSlug)}" data-route>Semua Chapter</a>` : '<span></span>'}
     ${nav(num + 1, 'Berikutnya ›', '')}</div>`;
   view.innerHTML = `<div class="readprogress" id="readprogress"></div>
     ${crumbs([['Home', '/'], ['Komik', '/komik'], ...(komikSlug ? [['Detail', '/komik/' + enc(komikSlug)]] : []), ['Baca']])}
@@ -944,6 +962,8 @@ async function render() {
       return searchParams.get('list') ? await komikList(searchParams.get('list')) : await komikHome();
     }
     if (parts[0] === 'komik' && parts[1] === 'genre') return await komikGenre(parts[2]);
+    if (parts[0] === 'komik' && parts[1] === 'dewasa' && !parts[2]) return await komikDewasa();
+    if (parts[0] === 'komik' && parts[1] === 'dewasa') return await komikDetail(parts[2], true);
     if (parts[0] === 'komik') return await komikDetail(parts[1]);
     if (parts[0] === 'genre' && !parts[1]) return await genreList();
     if (parts[0] === 'genre') return await genreDetail(parts[1]);
@@ -951,7 +971,7 @@ async function render() {
     if (parts[0] === 'cari') return await search(searchParams.get('q') || '');
     if (parts[0] === 'tonton' && parts[1] === 'anime') return await animeWatch(parts[2], searchParams.get('anime'), searchParams.get('movie') === '1');
     if (parts[0] === 'tonton' && parts[1] === 'donghua') return await donghuaWatch(parts[2], parts[3]);
-    if (parts[0] === 'baca') return await komikRead(parts[1], searchParams.get('komik'));
+    if (parts[0] === 'baca') return await komikRead(parts[1], searchParams.get('komik'), searchParams.get('dewasa') === '1');
     view.innerHTML = '<div class="state" style="margin-top:90px"><h2>Halaman tidak ditemukan</h2><p><a class="btn" href="/" data-route>Ke Beranda</a></p></div>';
   } catch (e) {
     console.error(e);
