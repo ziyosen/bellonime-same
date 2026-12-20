@@ -102,6 +102,7 @@ function refererFor(hostname) {
   if (/\.(lol|asia)$/.test(h) || h.startsWith('ss.') || h === 'komikindo.sh' || h.endsWith('.komikindo.sh'))
     return 'https://komikindo.sh/';
   if (/(^|\.)anichin\.(moe|com\.co|space)$/.test(h)) return 'https://anichin.moe/';
+  if (/(^|\.)gmbr\.pro$/.test(h) || /(^|\.)manhwaland\.land$/.test(h)) return 'https://beta.mwland.my/';
   return null;
 }
 
@@ -130,6 +131,30 @@ async function imageProxy(req, res, url) {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
   }
   const type = upstream.headers.get('content-type') || '';
+  // CDN MwLand (gmbr.pro/manhwaland.land) menolak sidik TLS Node
+  // (403) tapi menerima curl dari VM yang sama (terbukti 2026-12-21).
+  if ((!upstream.ok || !type.startsWith('image/'))
+      && /(^|\.)(gmbr\.pro|manhwaland\.land)$/.test(target.hostname)) {
+    try { await upstream.arrayBuffer().catch(() => undefined); } catch {}
+    const body = await new Promise((resolveCurl) => {
+      const child = spawn('curl', ['-sL', '--max-time', '25', '--proto', '=https',
+        '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36',
+        '-e', 'https://beta.mwland.my/', '--', target.toString()],
+        { timeout: 30000 });
+      const chunks = []; let total = 0;
+      child.stdout.on('data', (d) => { total += d.length; if (total > 15 * 1024 * 1024) child.kill(); else chunks.push(d); });
+      child.on('error', () => resolveCurl(null));
+      child.on('close', (code) => resolveCurl(code === 0 && total > 1000 ? Buffer.concat(chunks) : null));
+    });
+    if (body) {
+      const ext = (target.pathname.match(/\.(webp|jpg|jpeg|png|gif)$/i)?.[1] || 'webp').toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': 'image/' + (ext === 'jpg' ? 'jpeg' : ext),
+        'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff',
+      });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+  }
   if (!upstream.ok || !type.startsWith('image/')) {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
   }
@@ -220,6 +245,27 @@ createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/img') return await imageProxy(req, res, url);
     if (url.pathname === '/west-relay') return await westRelay(req, res, url);
+    if (url.pathname === '/mw-relay') {
+      // Relay MwLand 18+ (pengganti Manhwadesu, Bos 2026-12-21):
+      // egress VM tembus plain fetch, Railway/Keira bisa diblokir.
+      // Allowlist path katalog/detail/chapter/search MwLand saja.
+      const path = url.searchParams.get('path') || '';
+      if (!/^\/(komik\/\d+-[a-z0-9-]+|baca\/\d+-[a-z0-9-]+\/chapter-[\d.]+|cari)?(\?.*)?$/.test(path)
+          || path.includes('..')) {
+        res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
+      }
+      if (!rateLimit(req, 120, 60000)) { res.writeHead(429); return res.end('Too Many Requests'); }
+      try {
+        const up = await fetch('https://beta.mwland.my' + path, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36' },
+          signal: AbortSignal.timeout(25000),
+        });
+        const html = await up.text();
+        if (!up.ok || html.length < 5000 || html.includes('Just a moment')) throw new Error('mw relay ' + up.status);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(html);
+      } catch { res.writeHead(502); return res.end('Bad Gateway'); }
+    }
     if (url.pathname === '/md-relay') {
       const path = url.searchParams.get('path') || '';
       if (!/^\/(komik\/[a-z0-9-]+\/?|[a-z0-9-]+-chapter-[a-z0-9.-]+\/?)?(\?.*)?$/.test(path) || path.includes('..')) {

@@ -528,7 +528,8 @@ async function komikDewasa() {
   document.title = 'Komik Dewasa 18+ — Animeku';
   const data = await settle('/komiku/dewasa', { mangaList: [] });
   const list = data.mangaList || [];
-  const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug });
+  const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
+    poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
   const manhwa = list.filter((m) => m.type === 'Manhwa');
   const manga = list.filter((m) => m.type === 'Manga');
   const genres = [...new Set(list.flatMap((m) => m.genres || []))];
