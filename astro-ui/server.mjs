@@ -250,7 +250,7 @@ createServer(async (req, res) => {
       // egress VM tembus plain fetch, Railway/Keira bisa diblokir.
       // Allowlist path katalog/detail/chapter/search MwLand saja.
       const path = url.searchParams.get('path') || '';
-      if (!/^\/(komik\/\d+-[a-z0-9-]+|baca\/\d+-[a-z0-9-]+\/chapter-[\d.]+|api\/komik\/[a-z0-9-]+\/chapters|cari)?(\?.*)?$/.test(path)
+      if (!/^\/(komik\/\d+-[a-z0-9-]+|baca\/\d+-[a-z0-9-]+\/chapter-\d+(?:[-.]\d+)?|api\/komik\/[a-z0-9-]+\/chapters|cari)?(\?.*)?$/.test(path)
           || path.includes('..')) {
         res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
       }
@@ -294,6 +294,15 @@ createServer(async (req, res) => {
       const s = await stat(file);
       if (s.isDirectory()) file = join(file, 'index.html');
     } catch {
+      // Aset hilang (hash JS lama sesudah deploy) harus 404 jujur:
+      // SPA fallback HTML untuk .js membuat browser menolak script
+      // dan Cloudflare meng-cache HTML itu 4 jam (Bos 2026-12-21
+      // chapter 18+ gagal dimuat dari cache lama).
+      if (extname(url.pathname)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain',
+          'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end('Not Found');
+      }
       file = join(root, 'index.html'); // SPA fallback
     }
     let body;
@@ -310,9 +319,12 @@ createServer(async (req, res) => {
     const ext = extname(file);
     res.writeHead(200, {
       'Content-Type': types[ext] || 'application/octet-stream',
+      // HTML no-cache: deploy baru langsung kepakai, tidak nyangkut
+      // di JS lama sampai 5 menit (Bos 2026-12-21). Aset _astro
+      // ber-hash tetap immutable.
       'Cache-Control': file.includes('/_astro/')
         ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=300',
+        : ext === '.html' ? 'no-cache' : 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'SAMEORIGIN',

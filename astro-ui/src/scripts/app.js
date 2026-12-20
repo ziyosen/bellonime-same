@@ -14,7 +14,7 @@ async function api(path) {
   for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
     try {
       res = await fetch(API + path, { headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(20000) });
+        cache: 'no-store', signal: AbortSignal.timeout(20000) });
       if (!res.ok) lastErr = new Error('API ' + res.status);
     } catch (e) { lastErr = e; res = null; }
     if (!res?.ok && attempt < 2) await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
