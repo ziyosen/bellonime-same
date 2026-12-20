@@ -141,6 +141,23 @@ const genreChips = (genres, base) => genres?.length
 // Genre komik/18+: kebawah (wrap) seperti halaman Genre Anime, bukan menyamping.
 const genreChipsWrap = (genres, base) => genres?.length
   ? `<div class="chips">${genres.map((g) => `<a class="chip" href="${base}/${enc(g.genreId)}" data-route>${esc(g.title)}${g.count ? ' · ' + Number(g.count).toLocaleString('id-ID') : ''}</a>`).join('')}</div>` : '';
+// Genre Dewasa 351: awalnya populer saja biar tidak manjang, sisanya tombol Tampilkan Semua.
+const GENRE_DEWASA_POPULER = 18;
+const genreDewasaChips = (genres) => {
+  const sorted = [...genres].sort((a, b) => (b.count || 0) - (a.count || 0));
+  const chip = (g, hidden) => `<a class="chip"${hidden ? ' hidden' : ''} href="/komik/dewasa/genre/${enc(g.genreId)}" data-route>${esc(g.title)}${g.count ? ' · ' + Number(g.count).toLocaleString('id-ID') : ''}</a>`;
+  return `<div class="chips" id="genre-dewasa-chips">${sorted.map((g, i) => chip(g, i >= GENRE_DEWASA_POPULER)).join('')}</div>
+    ${sorted.length > GENRE_DEWASA_POPULER ? `<div class="loadmore genre-toggle"><button class="btn ghost" id="genre-dewasa-toggle" type="button" aria-expanded="false">Tampilkan Semua Genre (${sorted.length})</button></div>` : ''}`;
+};
+function mountGenreDewasaToggle(total) {
+  document.getElementById('genre-dewasa-toggle')?.addEventListener('click', (e) => {
+    const chips = document.querySelectorAll('#genre-dewasa-chips .chip');
+    const open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+    chips.forEach((c, i) => { if (i >= GENRE_DEWASA_POPULER) c.hidden = !open; });
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    e.currentTarget.textContent = open ? 'Tampilkan Lebih Sedikit' : `Tampilkan Semua Genre (${total})`;
+  });
+}
 
 /* ---------- Pola donghua/komik (situs sejenis: Anichin/Komikcast) ---------- */
 // Genre sumber campur sampah (Adult Cast, Anthropomorphic, 4-Koma...):
@@ -572,7 +589,7 @@ async function komikDewasa() {
     ${section('Komik Update', 'refresh', gridOf(list.slice(0, 12), cardFn), '/komik/dewasa/semua')}
     ${section('Top 10 Dewasa', 'flame', top10Of(list, dHref, (m) => prox(m).poster), '/komik/dewasa/semua')}
     ${more.length ? section('Trending', 'crown', gridOf(more.slice(0, 12), cardFn), '/komik/dewasa/semua') : ''}
-    ${allGenres.length ? section('Genre Dewasa', 'tag', genreChipsWrap(allGenres, '/komik/dewasa/genre')) : ''}
+    ${allGenres.length ? section('Genre Dewasa', 'tag', genreDewasaChips(allGenres)) : ''}
     ${more.length > 12 ? section('Update Lainnya', 'book', rowOf(more.slice(12, 26), cardFn), '/komik/dewasa/semua') : ''}
     ${section('Ranking Populer', 'chart', rankOf(list, dHref, (m) => prox(m).poster,
       () => 'Komik Dewasa 18+', () => ''), '/komik/dewasa/semua')}`
@@ -580,6 +597,7 @@ async function komikDewasa() {
   if (list.length) mountHero(heroItems, dHref, 'Komik Dewasa 18+',
     '<a class="btn ghost" href="/komik/dewasa/semua" data-route>Semua Komik</a>',
     { cta: 'Baca' });
+  if (list.length) mountGenreDewasaToggle(allGenres.length);
 }
 async function komikDewasaSemua() {
   const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,

@@ -1308,3 +1308,7 @@ body[data-world="komik"] .bnav:active{transform:scale(.97)}
   body[data-world="komik"] .card:hover{transform:none}
   body[data-world="komik"] .card:hover img{transform:none}
 }
+
+/* Genre Dewasa: populer dulu, sisanya tombol Tampilkan Semua */
+.chip[hidden]{display:none}
+.genre-toggle{margin-top:16px}
