@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'dist');
 const port = Number(process.env.PORT) || 3004;
@@ -159,6 +160,58 @@ async function imageProxy(req, res, url) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+// Relay Westmanga: Railway + fetch polos kena Cloudflare, Camoucat
+// di VM tembus (terbukti 2026-12-21). Allowlist path Westmanga saja,
+// cache 10 menit, singleflight. Hanya HTML publik sumber komik umum.
+const westCache = new Map(); const westInflight = new Map();
+function westFetch(path) {
+  const hit = westCache.get(path);
+  if (hit && Date.now() - hit.at < 600000) return Promise.resolve(hit.html);
+  if (westInflight.has(path)) return westInflight.get(path);
+  const py = [
+    'import sys',
+    'from camoucat import Camoucat',
+    'url="https://v1.westmanga.top"+sys.argv[1]',
+    'with Camoucat(headless=True) as b:',
+    ' p=b.new_page(); p.goto(url,timeout=60000); p.wait_for_timeout(3500)',
+    ' sys.stdout.write(p.content())',
+  ].join('\n');
+  const job = new Promise((resolveJob, rejectJob) => {
+    const child = spawn('sudo', ['-u', 'user', '/data/camoucat-venv/bin/python', '-c', py, path],
+      { timeout: 90000, env: { ...process.env, HOME: '/data', TMPDIR: '/data/tmp' } });
+    let out = '', err = '';
+    child.stdout.on('data', (d) => { out += d; if (out.length > 3000000) child.kill(); });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', rejectJob);
+    child.on('close', (code) => {
+      westInflight.delete(path);
+      if (code === 0 && out.includes('/comic/') || code === 0 && out.length > 20000) {
+        westCache.set(path, { at: Date.now(), html: out }); resolveJob(out);
+      } else rejectJob(new Error('west relay gagal ' + code));
+    });
+  });
+  westInflight.set(path, job);
+  return job;
+}
+async function westRelay(req, res, url) {
+  const path = url.searchParams.get('path') || '';
+  if (!/^\/(contents|comic\/[a-z0-9-]+|view\/[a-z0-9-]+)(\?.*)?$/.test(path)
+      || path.includes('..')) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
+  }
+  if (!rateLimit(req, 120, 60000)) {
+    res.writeHead(429, { 'Content-Type': 'text/plain' }); return res.end('Too Many Requests');
+  }
+  try {
+    const html = await westFetch(path);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=600', 'X-Content-Type-Options': 'nosniff' });
+    res.end(html);
+  } catch {
+    res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end('Bad Gateway');
+  }
+}
+
 createServer(async (req, res) => {
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -166,6 +219,7 @@ createServer(async (req, res) => {
     }
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/img') return await imageProxy(req, res, url);
+    if (url.pathname === '/west-relay') return await westRelay(req, res, url);
     // File sensitif / dotfile: 404 jujur, jangan SPA fallback 200
     // (/.env, /package.json, /.git/config sebelumnya balas 200 index).
     if (/(^|\/)\.|\.(env|map|b64|lock|ya?ml|toml)$/i.test(url.pathname)
