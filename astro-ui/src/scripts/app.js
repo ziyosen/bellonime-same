@@ -10,8 +10,16 @@ const enc = encodeURIComponent;
 
 async function api(path) {
   if (cache.has(path)) return cache.get(path);
-  const res = await fetch(API + path, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error('API ' + res.status);
+  let res, lastErr;
+  for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
+    try {
+      res = await fetch(API + path, { headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(20000) });
+      if (!res.ok) lastErr = new Error('API ' + res.status);
+    } catch (e) { lastErr = e; res = null; }
+    if (!res?.ok && attempt < 2) await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+  }
+  if (!res?.ok) throw lastErr || new Error('API gagal');
   const json = await res.json();
   if (json.pagination && json.data) json.data.pagination = json.pagination;
   cache.set(path, json.data);
@@ -542,24 +550,34 @@ async function komikDewasa() {
   // hanya dibuka lewat chip 18+ di halaman Genre Komik.
   setWorld('komik', 'komik'); loading();
   document.title = 'Komik Dewasa 18+ — Animeku';
-  const [data, genreData] = await Promise.all([
+  const [data, data3, genreData] = await Promise.all([
     settle('/komiku/dewasa', { mangaList: [] }),
+    settle('/komiku/dewasa?page=3', { mangaList: [] }),
     settle('/komiku/dewasa/genres', { genreList: [] }),
   ]);
   const list = data.mangaList || [];
+  const seen = new Set(list.map((m) => m.slug));
+  const more = (data3.mangaList || []).filter((m) => !seen.has(m.slug));
   const allGenres = genreData.genreList || [];
-  const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
-    poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
-  const manhwa = list.filter((m) => m.type === 'Manhwa');
-  const manga = list.filter((m) => m.type === 'Manga');
-  view.innerHTML = `<div class="pagehead"><h1>Komik Dewasa 18+</h1></div>
-    ${list.length ? `
-    ${section('Komik Update', 'refresh', gridOf(list.slice(0, 18), cardFn), '/komik/dewasa/semua')}
-    ${section('Trending', 'flame', rowOf(list.slice(0, 14), cardFn))}
-    ${manhwa.length ? section('Manhwa', 'book', rowOf(manhwa.slice(0, 14), cardFn)) : ''}
-    ${manga.length ? section('Manga', 'book', rowOf(manga.slice(0, 14), cardFn)) : ''}
-    ${allGenres.length ? section('Genre', 'tag', genreChipsWrap(allGenres, '/komik/dewasa/genre')) : ''}
-    ` : '<div class="state"><h2>Belum bisa dimuat</h2><p>Sumber 18+ sedang memblokir permintaan server. Coba lagi nanti ya.</p></div>'}`;
+  const prox = (m) => ({ ...m, poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
+  const cardFn = (m) => komikCard({ ...prox(m), slug: 'dewasa/' + m.slug });
+  const dHref = (m) => '/komik/dewasa/' + enc(m.slug);
+  const heroItems = list.slice(0, 5).map(prox);
+  // Tampilan sama persis pola home komik: hero + quicknav + grid + top10 + genre + ranking.
+  view.innerHTML = list.length ? `
+    ${heroCarousel(heroItems, dHref, 'Komik Dewasa 18+')}
+    ${quickNav([['Semua Komik', '/komik/dewasa/semua'], ['Romance', '/komik/dewasa/genre/romance'], ['Milf', '/komik/dewasa/genre/milf'], ['Harem', '/komik/dewasa/genre/harem']])}
+    ${section('Komik Update', 'refresh', gridOf(list.slice(0, 12), cardFn), '/komik/dewasa/semua')}
+    ${section('Top 10 Dewasa', 'flame', top10Of(list, dHref, (m) => prox(m).poster), '/komik/dewasa/semua')}
+    ${more.length ? section('Trending', 'crown', gridOf(more.slice(0, 12), cardFn), '/komik/dewasa/semua') : ''}
+    ${allGenres.length ? section('Genre Dewasa', 'tag', genreChipsWrap(allGenres, '/komik/dewasa/genre')) : ''}
+    ${more.length > 12 ? section('Update Lainnya', 'book', rowOf(more.slice(12, 26), cardFn), '/komik/dewasa/semua') : ''}
+    ${section('Ranking Populer', 'chart', rankOf(list, dHref, (m) => prox(m).poster,
+      () => 'Komik Dewasa 18+', () => ''), '/komik/dewasa/semua')}`
+    : '<div class="state"><h2>Belum bisa dimuat</h2><p>Sumber 18+ sedang memblokir permintaan server. Coba lagi nanti ya.</p></div>';
+  if (list.length) mountHero(heroItems, dHref, 'Komik Dewasa 18+',
+    '<a class="btn ghost" href="/komik/dewasa/semua" data-route>Semua Komik</a>',
+    { cta: 'Baca' });
 }
 async function komikDewasaSemua() {
   const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
