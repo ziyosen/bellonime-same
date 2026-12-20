@@ -778,3 +778,16 @@ body[data-world="anime"] .ep.on,body[data-world="donghua"] .ep.on{background:var
   body[data-world="anime"] .dhead-poster,body[data-world="donghua"] .dhead-poster{width:116px}
   body[data-world="anime"] .synwrap,body[data-world="donghua"] .synwrap{padding:0}
 }
+
+/* ===== Kartu poster 3 full mobile ala Zona (Bos 2026-12-20) =====
+   Aturan lama main:has(>.hero) .row 132px/gap16 + padding 20 menang
+   spesifisitas, poster ketiga kepotong di HP Bos. Sekarang lebar kartu
+   dihitung dari lebar layar: 3 poster + 2 gap 10 pas di padding 14,
+   di layar Bos hasilnya 128px persis Zona, layar lebih kecil ikut
+   mengecil, tidak kepotong. Komik tidak diubah. */
+@media(max-width:899px){
+  body[data-world="anime"] main:has(>.hero),body[data-world="donghua"] main:has(>.hero){padding-left:14px;padding-right:14px}
+  body[data-world="anime"] main:has(>.hero) .row,body[data-world="donghua"] main:has(>.hero) .row,
+  body[data-world="anime"] .row,body[data-world="donghua"] .row{grid-auto-columns:calc((100% - 20px)/3);gap:10px;padding:6px 0 14px}
+  body[data-world="anime"] .top10,body[data-world="donghua"] .top10{grid-auto-columns:calc((100% - 20px)/3);gap:10px}
+}
