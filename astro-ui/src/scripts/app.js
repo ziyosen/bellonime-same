@@ -122,7 +122,9 @@ const donghuaCard = (a) => card({
   meta: [a.type === 'Movie' ? 'Movie' : 'Donghua', statusMeta(a.status)].filter(Boolean).join(' • '),
 });
 const komikCard = (m) => card({
-  href: '/komik/' + enc(m.slug), title: m.title, poster: m.poster, cls: 'komik', ph: initial(m.title),
+  // Slug dewasa berbentuk 'dewasa/<slug>': encode per segmen, slash-nya
+  // jangan ikut ter-encode (%2F) atau router salah jalur ke API umum.
+  href: '/komik/' + String(m.slug).split('/').map(enc).join('/'), title: m.title, poster: m.poster, cls: 'komik', ph: initial(m.title),
   epBadge: m.latestChapter ? 'CH ' + m.latestChapter : '',
   typeBadge: m.type || '',
   meta: statusMeta(m.status) || esc(m.type || 'Komik'),
@@ -1035,6 +1037,8 @@ async function render() {
     if (parts[0] === 'komik' && parts[1] === 'dewasa' && parts[2] === 'semua') return await komikDewasaSemua();
     if (parts[0] === 'komik' && parts[1] === 'dewasa' && parts[2] === 'genre') return await komikDewasaGenre(parts[3]);
     if (parts[0] === 'komik' && parts[1] === 'dewasa') return await komikDetail(parts[2], true);
+    // URL lama /komik/dewasa%2F<slug> dari kartu versi sebelumnya.
+    if (parts[0] === 'komik' && parts[1]?.startsWith('dewasa/')) return await komikDetail(parts[1].slice(7), true);
     if (parts[0] === 'komik') return await komikDetail(parts[1]);
     if (parts[0] === 'genre' && !parts[1]) return await genreList();
     if (parts[0] === 'genre') return await genreDetail(parts[1]);
