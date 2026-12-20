@@ -908,7 +908,7 @@ async function komikDetail(slug, adult = false) {
   <section class="section"><div class="sechead">${icon('book')}<h2>Daftar Chapter (${chapters.length})</h2>
     <button class="more sortbtn" id="chsort" type="button">Terbaru ↓</button></div>
     <input class="filterbox" id="chfilter" type="search" placeholder="Cari nomor chapter..." aria-label="Cari nomor chapter">
-    <div class="chapters chapters-scroll" id="chlist">${chapters.map(chapterRow).join('')}</div></section>`;
+    <div class="chapters chapters-scroll" id="chlist">${chapters.length ? chapters.map(chapterRow).join('') : '<p class="state-note">Chapter komik ini belum tersedia dari sumbernya.</p>'}</div></section>`;
   mountSynopsis();
   let desc = true;
   document.getElementById('chsort')?.addEventListener('click', (e) => {
@@ -957,14 +957,14 @@ async function komikRead(chapterSlug, komikSlug, adult = false) {
   document.title = `${title} — Animeku`;
   const m = chapterSlug.match(/^(.*-chapter-)(\d+(?:\.\d+)?)$/);
   const nav = (n, label, cls) => m && n > 0
-    ? `<a class="btn ${cls}" href="/baca/${enc(m[1] + n)}${komikSlug ? '?komik=' + enc(komikSlug) : ''}" data-route>${label}</a>` : '<span></span>';
+    ? `<a class="btn ${cls}" href="/baca/${enc(m[1] + n)}${komikSlug ? '?komik=' + enc(komikSlug) : ''}${adult ? (komikSlug ? '&' : '?') + 'dewasa=1' : ''}" data-route>${label}</a>` : '<span></span>';
   const num = m ? Number(m[2]) : 0;
   const readerNav = `<div class="readernav compact">
     ${nav(num - 1, '‹ Sebelumnya', 'ghost')}
     ${komikSlug ? `<a class="btn ghost mid" href="/komik/${adult ? 'dewasa/' : ''}${enc(komikSlug)}" data-route>Semua Chapter</a>` : '<span></span>'}
     ${nav(num + 1, 'Berikutnya ›', '')}</div>`;
   view.innerHTML = `<div class="readprogress" id="readprogress"></div>
-    ${crumbs([['Home', '/'], ['Komik', '/komik'], ...(komikSlug ? [['Detail', '/komik/' + enc(komikSlug)]] : []), ['Baca']])}
+    ${crumbs([['Home', '/'], ['Komik', '/komik'], ...(komikSlug ? [['Detail', '/komik/' + (adult ? 'dewasa/' : '') + enc(komikSlug)]] : []), ['Baca']])}
     <div class="watchhead"><h1>${esc(title)}</h1>
     <p><span class="subtag">${d.images.length} halaman</span>${num ? ` <span class="subtag ghost-tag">Chapter ${esc(num)}</span>` : ''}</p></div>
     ${readerNav}

@@ -250,7 +250,7 @@ createServer(async (req, res) => {
       // egress VM tembus plain fetch, Railway/Keira bisa diblokir.
       // Allowlist path katalog/detail/chapter/search MwLand saja.
       const path = url.searchParams.get('path') || '';
-      if (!/^\/(komik\/\d+-[a-z0-9-]+|baca\/\d+-[a-z0-9-]+\/chapter-[\d.]+|cari)?(\?.*)?$/.test(path)
+      if (!/^\/(komik\/\d+-[a-z0-9-]+|baca\/\d+-[a-z0-9-]+\/chapter-[\d.]+|api\/komik\/[a-z0-9-]+\/chapters|cari)?(\?.*)?$/.test(path)
           || path.includes('..')) {
         res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
       }
@@ -261,7 +261,9 @@ createServer(async (req, res) => {
           signal: AbortSignal.timeout(25000),
         });
         const html = await up.text();
-        if (!up.ok || html.length < 5000 || html.includes('Just a moment')) throw new Error('mw relay ' + up.status);
+        // Endpoint /api/.../chapters balas JSON pendek (<5KB sah).
+        const minLen = path.startsWith('/api/') ? 20 : 5000;
+        if (!up.ok || html.length < minLen || html.includes('Just a moment')) throw new Error('mw relay ' + up.status);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
         return res.end(html);
       } catch { res.writeHead(502); return res.end('Bad Gateway'); }
