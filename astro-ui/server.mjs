@@ -164,20 +164,20 @@ async function imageProxy(req, res, url) {
 // di VM tembus (terbukti 2026-12-21). Allowlist path Westmanga saja,
 // cache 10 menit, singleflight. Hanya HTML publik sumber komik umum.
 const westCache = new Map(); const westInflight = new Map();
-function westFetch(path) {
+function westFetch(path, host = 'https://v1.westmanga.top') {
   const hit = westCache.get(path);
   if (hit && Date.now() - hit.at < 600000) return Promise.resolve(hit.html);
   if (westInflight.has(path)) return westInflight.get(path);
   const py = [
     'import sys',
     'from camoucat import Camoucat',
-    'url="https://v1.westmanga.top"+sys.argv[1]',
+    'url=sys.argv[2]+sys.argv[1]',
     'with Camoucat(headless=True) as b:',
     ' p=b.new_page(); p.goto(url,timeout=60000); p.wait_for_timeout(3500)',
     ' sys.stdout.write(p.content())',
   ].join('\n');
   const job = new Promise((resolveJob, rejectJob) => {
-    const child = spawn('sudo', ['-u', 'user', '/data/camoucat-venv/bin/python', '-c', py, path],
+    const child = spawn('sudo', ['-u', 'user', '/data/camoucat-venv/bin/python', '-c', py, path, host],
       { timeout: 90000, env: { ...process.env, HOME: '/data', TMPDIR: '/data/tmp' } });
     let out = '', err = '';
     child.stdout.on('data', (d) => { out += d; if (out.length > 3000000) child.kill(); });
@@ -185,7 +185,7 @@ function westFetch(path) {
     child.on('error', rejectJob);
     child.on('close', (code) => {
       westInflight.delete(path);
-      if (code === 0 && out.includes('/comic/') || code === 0 && out.length > 20000) {
+      if (code === 0 && !out.includes('Just a moment') && out.length > 20000) {
         westCache.set(path, { at: Date.now(), html: out }); resolveJob(out);
       } else rejectJob(new Error('west relay gagal ' + code));
     });
@@ -220,6 +220,18 @@ createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/img') return await imageProxy(req, res, url);
     if (url.pathname === '/west-relay') return await westRelay(req, res, url);
+    if (url.pathname === '/md-relay') {
+      const path = url.searchParams.get('path') || '';
+      if (!/^\/(komik\/[a-z0-9-]+\/?|[a-z0-9-]+-chapter-[a-z0-9.-]+\/?)?(\?.*)?$/.test(path) || path.includes('..')) {
+        res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
+      }
+      if (!rateLimit(req, 60, 60000)) { res.writeHead(429); return res.end('Too Many Requests'); }
+      try {
+        const html = await westFetch(path, 'https://manhwadesu.email');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(html);
+      } catch { res.writeHead(502); return res.end('Bad Gateway'); }
+    }
     // File sensitif / dotfile: 404 jujur, jangan SPA fallback 200
     // (/.env, /package.json, /.git/config sebelumnya balas 200 index).
     if (/(^|\/)\.|\.(env|map|b64|lock|ya?ml|toml)$/i.test(url.pathname)

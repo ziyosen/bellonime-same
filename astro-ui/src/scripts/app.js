@@ -519,15 +519,28 @@ async function komikGenreIndex() {
     ['action', 'fantasy', 'martial-arts', 'romance', 'comedy', 'adventure', 'drama', 'isekai', 'supernatural', 'horror', 'mystery', 'school', 'sci-fi', 'historical', 'magic', 'monster']);
   view.innerHTML = `<div class="pagehead"><h1>Genre Komik</h1></div>
     ${section('Genre Umum', 'tag', genreChips(pick, '/komik/genre'))}
-    `;
+    ${section('Dewasa 18+', 'flame', '<div class="chiprow"><a class="chip" href="/komik/dewasa" data-route>18+</a></div>')}`;
 }
 async function komikDewasa() {
-  await listPage({
-    world: 'komik', nav: 'komik', title: 'Komik Dewasa 18+',
-    sub: 'Khusus dewasa, terpisah dari katalog komik umum.',
-    fetchPage: paged('/komiku/dewasa', 'mangaList'),
-    cardFn: (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug }),
-  });
+  // Halaman khusus 18+ (Manhwadesu), terisolasi dari katalog umum:
+  // hanya dibuka lewat chip 18+ di halaman Genre Komik.
+  setWorld('komik', 'komik'); loading();
+  document.title = 'Komik Dewasa 18+ — Animeku';
+  const data = await settle('/komiku/dewasa', { mangaList: [] });
+  const list = data.mangaList || [];
+  const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug });
+  const manhwa = list.filter((m) => m.type === 'Manhwa');
+  const manga = list.filter((m) => m.type === 'Manga');
+  const genres = [...new Set(list.flatMap((m) => m.genres || []))];
+  view.innerHTML = `<div class="pagehead"><h1>Komik Dewasa 18+</h1>
+    <p>Khusus dewasa, terpisah dari katalog komik umum.</p></div>
+    ${list.length ? `
+    ${section('Komik Update', 'refresh', gridOf(list.slice(0, 18), cardFn))}
+    ${section('Trending', 'flame', rowOf(list.slice(0, 14), cardFn))}
+    ${manhwa.length ? section('Manhwa', 'book', rowOf(manhwa.slice(0, 14), cardFn)) : ''}
+    ${manga.length ? section('Manga', 'book', rowOf(manga.slice(0, 14), cardFn)) : ''}
+    ${genres.length ? section('Genre', 'tag', '<div class="chiprow">' + genres.map((g) => `<span class="chip">${esc(g)}</span>`).join('') + '</div>') : ''}
+    ` : '<div class="state"><h2>Belum bisa dimuat</h2><p>Sumber 18+ sedang memblokir permintaan server. Coba lagi nanti ya.</p></div>'}`;
 }
 async function komikGenre(id) {
   if (!id) return komikGenreIndex();
@@ -962,6 +975,8 @@ async function render() {
       return searchParams.get('list') ? await komikList(searchParams.get('list')) : await komikHome();
     }
     if (parts[0] === 'komik' && parts[1] === 'genre') return await komikGenre(parts[2]);
+    if (parts[0] === 'komik' && parts[1] === 'dewasa' && !parts[2]) return await komikDewasa();
+    if (parts[0] === 'komik' && parts[1] === 'dewasa') return await komikDetail(parts[2], true);
     if (parts[0] === 'komik') return await komikDetail(parts[1]);
     if (parts[0] === 'genre' && !parts[1]) return await genreList();
     if (parts[0] === 'genre') return await genreDetail(parts[1]);
