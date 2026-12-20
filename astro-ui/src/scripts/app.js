@@ -519,7 +519,7 @@ async function komikGenreIndex() {
     ['action', 'fantasy', 'martial-arts', 'romance', 'comedy', 'adventure', 'drama', 'isekai', 'supernatural', 'horror', 'mystery', 'school', 'sci-fi', 'historical', 'magic', 'monster']);
   view.innerHTML = `<div class="pagehead"><h1>Genre Komik</h1></div>
     ${section('Genre Umum', 'tag', genreChips(pick, '/komik/genre'))}
-    ${section('Dewasa 18+', 'flame', '<div class="chiprow"><a class="chip" href="/komik/dewasa" data-route>Komik Dewasa 18+</a></div>')}`;
+    `;
 }
 async function komikDewasa() {
   await listPage({
@@ -962,8 +962,6 @@ async function render() {
       return searchParams.get('list') ? await komikList(searchParams.get('list')) : await komikHome();
     }
     if (parts[0] === 'komik' && parts[1] === 'genre') return await komikGenre(parts[2]);
-    if (parts[0] === 'komik' && parts[1] === 'dewasa' && !parts[2]) return await komikDewasa();
-    if (parts[0] === 'komik' && parts[1] === 'dewasa') return await komikDetail(parts[2], true);
     if (parts[0] === 'komik') return await komikDetail(parts[1]);
     if (parts[0] === 'genre' && !parts[1]) return await genreList();
     if (parts[0] === 'genre') return await genreDetail(parts[1]);
