@@ -13,6 +13,7 @@ async function api(path) {
   const res = await fetch(API + path, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error('API ' + res.status);
   const json = await res.json();
+  if (json.pagination && json.data) json.data.pagination = json.pagination;
   cache.set(path, json.data);
   return json.data;
 }
@@ -127,6 +128,9 @@ const rowOf = (items, fn) => items?.length ? `<div class="row">${items.map(fn).j
 const gridOf = (items, fn) => items?.length ? `<div class="grid">${items.map(fn).join('')}</div>` : '';
 const genreChips = (genres, base) => genres?.length
   ? `<div class="chiprow">${genres.map((g) => `<a class="chip" href="${base}/${enc(g.genreId)}" data-route>${esc(g.title)}</a>`).join('')}</div>` : '';
+// Genre komik/18+: kebawah (wrap) seperti halaman Genre Anime, bukan menyamping.
+const genreChipsWrap = (genres, base) => genres?.length
+  ? `<div class="chips">${genres.map((g) => `<a class="chip" href="${base}/${enc(g.genreId)}" data-route>${esc(g.title)}${g.count ? ' · ' + Number(g.count).toLocaleString('id-ID') : ''}</a>`).join('')}</div>` : '';
 
 /* ---------- Pola donghua/komik (situs sejenis: Anichin/Komikcast) ---------- */
 // Genre sumber campur sampah (Adult Cast, Anthropomorphic, 4-Koma...):
@@ -312,12 +316,20 @@ async function listPage({ world, nav, title, sub, tabs, activeTab, tabHref, fetc
     ${first.hasNext ? '<div class="loadmore"><button class="btn ghost" id="morebtn">Muat Lagi</button></div>' : ''}</section>`;
   view.querySelectorAll('[data-tab]').forEach((b) =>
     b.addEventListener('click', () => go(tabHref(b.dataset.tab))));
+  const seen = new Set(first.items.map((i) => i.slug || i.animeId).filter(Boolean));
   const more = document.getElementById('morebtn');
   more?.addEventListener('click', async () => {
     more.disabled = true; more.textContent = 'Memuat...';
     try {
       const next = await fetchPage(++page);
-      document.getElementById('listgrid').insertAdjacentHTML('beforeend', next.items.map(cardFn).join(''));
+      // Pengaman dobel antar halaman (Bos 2026-12-21): jangan
+      // tempel kartu yang slug/id-nya sudah tampil.
+      const fresh = next.items.filter((i) => {
+        const id = i.slug || i.animeId;
+        if (!id || seen.has(id)) return !id;
+        seen.add(id); return true;
+      });
+      document.getElementById('listgrid').insertAdjacentHTML('beforeend', fresh.map(cardFn).join(''));
       if (!next.hasNext || !next.items.length) more.remove();
       else { more.disabled = false; more.textContent = 'Muat Lagi'; }
     } catch { more.disabled = false; more.textContent = 'Coba Lagi'; page--; }
@@ -327,7 +339,7 @@ const paged = (path, key) => async (page) => {
   const data = await api(`${path}${path.includes('?') ? '&' : '?'}page=${page}`);
   const items = data[key] || [];
   const total = data.pagination?.totalPages;
-  return { items, hasNext: total ? page < total : items.length >= 20 };
+  return { items, hasNext: total ? page < total : data.pagination?.hasNextPage ?? items.length >= 20 };
 };
 
 const ANIME_LISTS = {
@@ -473,20 +485,13 @@ async function komikHome() {
   const genrePick = pickGenres(genres.genreList,
     ['action', 'fantasy', 'martial-arts', 'romance', 'comedy', 'adventure', 'drama', 'isekai', 'supernatural', 'horror', 'mystery', 'school', 'sci-fi', 'historical', 'magic', 'monster']);
   const kHref = (m) => '/komik/' + enc(m.slug);
-  // Update terbaru gaya list (pola Komikcast/Kiryuu): thumb + judul + CH.
-  const updateList = latest.slice(0, 12).map((m) => `<a class="uprow" href="${kHref(m)}" data-route>
-      <span class="upthumb">${m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-        <span class="noposter ph"><span class="ph-init">${esc(initial(m.title))}</span></span></span>
-      <span class="upinfo"><h3>${esc(m.title)}</h3>
-        <p>${esc([m.type, m.status].filter(Boolean).join(' • ') || 'Komik')}</p></span>
-      ${m.latestChapter ? `<span class="upch">CH ${esc(m.latestChapter)}</span>` : ''}</a>`).join('');
   view.innerHTML = `
     ${heroCarousel(popular.length ? popular : latest, kHref, 'Komik Populer')}
     ${quickNav([['Populer', '/komik?list=populer'], ['Update Terbaru', '/komik?list=terbaru'], ['Sedang Berjalan', '/komik?list=berjalan'], ['Tamat', '/komik?list=tamat']])}
-    ${section('Update Terbaru', 'refresh', updateList ? `<div class="uplist">${updateList}</div>` : '', '/komik?list=terbaru')}
+    ${section('Update Terbaru', 'refresh', gridOf(latest.slice(0, 12), komikCard), '/komik?list=terbaru')}
     ${section('Top 10 Komik', 'flame', top10Of(popular, kHref, (m) => m.poster), '/komik?list=populer')}
     ${section('Komik Populer', 'crown', gridOf(popular.slice(0, 12), komikCard), '/komik?list=populer')}
-    ${section('Genre Komik', 'tag', genreChips(genrePick, '/komik/genre'), '/komik/genre')}
+    ${section('Genre Komik', 'tag', genreChipsWrap(genrePick, '/komik/genre'), '/komik/genre')}
     ${section('Sedang Berjalan', 'play', rowOf(ongoing.slice(0, 14), komikCard), '/komik?list=berjalan')}
     ${section('Tamat', 'check', rowOf(completed.slice(0, 14), komikCard), '/komik?list=tamat')}
     ${section('Ranking Populer', 'chart', rankOf(popular, kHref, (m) => m.poster,
@@ -518,8 +523,8 @@ async function komikGenreIndex() {
   const pick = pickGenres(genres.genreList,
     ['action', 'fantasy', 'martial-arts', 'romance', 'comedy', 'adventure', 'drama', 'isekai', 'supernatural', 'horror', 'mystery', 'school', 'sci-fi', 'historical', 'magic', 'monster']);
   view.innerHTML = `<div class="pagehead"><h1>Genre Komik</h1></div>
-    ${section('Genre Umum', 'tag', genreChips(pick, '/komik/genre'))}
-    ${section('Dewasa 18+', 'flame', '<div class="chiprow"><a class="chip" href="/komik/dewasa" data-route>18+</a></div>')}`;
+    ${section('Genre Umum', 'tag', genreChipsWrap(pick, '/komik/genre'))}
+    ${section('Dewasa 18+', 'flame', '<div class="chips"><a class="chip" href="/komik/dewasa" data-route>18+</a></div>')}`;
 }
 async function komikDewasa() {
   // Halaman khusus 18+ (Manhwadesu), terisolasi dari katalog umum:
@@ -542,7 +547,7 @@ async function komikDewasa() {
     ${section('Trending', 'flame', rowOf(list.slice(0, 14), cardFn))}
     ${manhwa.length ? section('Manhwa', 'book', rowOf(manhwa.slice(0, 14), cardFn)) : ''}
     ${manga.length ? section('Manga', 'book', rowOf(manga.slice(0, 14), cardFn)) : ''}
-    ${allGenres.length ? section('Genre', 'tag', '<div class="chiprow">' + allGenres.map((g) => `<a class="chip" href="/komik/dewasa/genre/${enc(g.genreId)}" data-route>${esc(g.title)}${g.count ? ' · ' + Number(g.count).toLocaleString('id-ID') : ''}</a>`).join('') + '</div>') : ''}
+    ${allGenres.length ? section('Genre', 'tag', genreChipsWrap(allGenres, '/komik/dewasa/genre')) : ''}
     ` : '<div class="state"><h2>Belum bisa dimuat</h2><p>Sumber 18+ sedang memblokir permintaan server. Coba lagi nanti ya.</p></div>'}`;
 }
 async function komikDewasaSemua() {
