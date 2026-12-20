@@ -316,18 +316,29 @@ async function listPage({ world, nav, title, sub, tabs, activeTab, tabHref, fetc
     ${first.hasNext ? '<div class="loadmore"><button class="btn ghost" id="morebtn">Muat Lagi</button></div>' : ''}</section>`;
   view.querySelectorAll('[data-tab]').forEach((b) =>
     b.addEventListener('click', () => go(tabHref(b.dataset.tab))));
-  const seen = new Set(first.items.map((i) => i.slug || i.animeId).filter(Boolean));
+  // Pengaman dobel antar halaman (Bos 2026-12-21): kunci slug/id
+  // DAN judul ternormalisasi — judul sama slug beda pernah lolos
+  // (Becoming a Legendary Ace Employee di latest/ongoing p5).
+  const titleKey = (i) => 't:' + String(i.title || '')
+    .normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const seen = new Set();
+  for (const i of first.items) {
+    const id = i.slug || i.animeId;
+    if (id) seen.add(id);
+    if (i.title) seen.add(titleKey(i));
+  }
   const more = document.getElementById('morebtn');
   more?.addEventListener('click', async () => {
     more.disabled = true; more.textContent = 'Memuat...';
     try {
       const next = await fetchPage(++page);
-      // Pengaman dobel antar halaman (Bos 2026-12-21): jangan
-      // tempel kartu yang slug/id-nya sudah tampil.
       const fresh = next.items.filter((i) => {
         const id = i.slug || i.animeId;
-        if (!id || seen.has(id)) return !id;
-        seen.add(id); return true;
+        if ((id && seen.has(id)) || (i.title && seen.has(titleKey(i))))
+          return false;
+        if (id) seen.add(id);
+        if (i.title) seen.add(titleKey(i));
+        return true;
       });
       document.getElementById('listgrid').insertAdjacentHTML('beforeend', fresh.map(cardFn).join(''));
       if (!next.hasNext || !next.items.length) more.remove();
