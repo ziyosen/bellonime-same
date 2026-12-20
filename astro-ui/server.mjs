@@ -298,7 +298,9 @@ createServer(async (req, res) => {
       // SPA fallback HTML untuk .js membuat browser menolak script
       // dan Cloudflare meng-cache HTML itu 4 jam (Bos 2026-12-21
       // chapter 18+ gagal dimuat dari cache lama).
-      if (extname(url.pathname)) {
+      // Hanya ekstensi aset dikenal: slug chapter desimal
+      // (...-chapter-11.5) bukan aset, harus SPA fallback.
+      if (/\.(js|css|png|jpe?g|webp|svg|ico|json|map|woff2?|txt|xml)$/i.test(url.pathname)) {
         res.writeHead(404, { 'Content-Type': 'text/plain',
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return res.end('Not Found');
@@ -309,7 +311,7 @@ createServer(async (req, res) => {
     try { body = await readFile(file); }
     catch {
       // Direktori tanpa index / aset hilang: 404, bukan 500.
-      if (extname(url.pathname)) {
+      if (/\.(js|css|png|jpe?g|webp|svg|ico|json|map|woff2?|txt|xml)$/i.test(url.pathname)) {
         res.writeHead(404, { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff' });
         return res.end('Not Found');
       }
