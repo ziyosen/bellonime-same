@@ -538,12 +538,20 @@ async function komikDewasa() {
   const manga = list.filter((m) => m.type === 'Manga');
   view.innerHTML = `<div class="pagehead"><h1>Komik Dewasa 18+</h1></div>
     ${list.length ? `
-    ${section('Komik Update', 'refresh', gridOf(list.slice(0, 18), cardFn))}
+    ${section('Komik Update', 'refresh', gridOf(list.slice(0, 18), cardFn), '/komik/dewasa/semua')}
     ${section('Trending', 'flame', rowOf(list.slice(0, 14), cardFn))}
     ${manhwa.length ? section('Manhwa', 'book', rowOf(manhwa.slice(0, 14), cardFn)) : ''}
     ${manga.length ? section('Manga', 'book', rowOf(manga.slice(0, 14), cardFn)) : ''}
     ${allGenres.length ? section('Genre', 'tag', '<div class="chiprow">' + allGenres.map((g) => `<a class="chip" href="/komik/dewasa/genre/${enc(g.genreId)}" data-route>${esc(g.title)}${g.count ? ' · ' + Number(g.count).toLocaleString('id-ID') : ''}</a>`).join('') + '</div>') : ''}
     ` : '<div class="state"><h2>Belum bisa dimuat</h2><p>Sumber 18+ sedang memblokir permintaan server. Coba lagi nanti ya.</p></div>'}`;
+}
+async function komikDewasaSemua() {
+  const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
+    poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
+  await listPage({
+    world: 'komik', nav: 'komik', title: 'Semua Komik Dewasa 18+', sub: '',
+    fetchPage: paged('/komiku/dewasa', 'mangaList'), cardFn,
+  });
 }
 async function komikDewasaGenre(id) {
   if (!id) return komikDewasa();
@@ -990,6 +998,7 @@ async function render() {
     }
     if (parts[0] === 'komik' && parts[1] === 'genre') return await komikGenre(parts[2]);
     if (parts[0] === 'komik' && parts[1] === 'dewasa' && !parts[2]) return await komikDewasa();
+    if (parts[0] === 'komik' && parts[1] === 'dewasa' && parts[2] === 'semua') return await komikDewasaSemua();
     if (parts[0] === 'komik' && parts[1] === 'dewasa' && parts[2] === 'genre') return await komikDewasaGenre(parts[3]);
     if (parts[0] === 'komik' && parts[1] === 'dewasa') return await komikDetail(parts[2], true);
     if (parts[0] === 'komik') return await komikDetail(parts[1]);
