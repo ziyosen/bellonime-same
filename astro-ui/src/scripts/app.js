@@ -526,22 +526,35 @@ async function komikDewasa() {
   // hanya dibuka lewat chip 18+ di halaman Genre Komik.
   setWorld('komik', 'komik'); loading();
   document.title = 'Komik Dewasa 18+ — Animeku';
-  const data = await settle('/komiku/dewasa', { mangaList: [] });
+  const [data, genreData] = await Promise.all([
+    settle('/komiku/dewasa', { mangaList: [] }),
+    settle('/komiku/dewasa/genres', { genreList: [] }),
+  ]);
   const list = data.mangaList || [];
+  const allGenres = genreData.genreList || [];
   const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
     poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
   const manhwa = list.filter((m) => m.type === 'Manhwa');
   const manga = list.filter((m) => m.type === 'Manga');
-  const genres = [...new Set(list.flatMap((m) => m.genres || []))];
-  view.innerHTML = `<div class="pagehead"><h1>Komik Dewasa 18+</h1>
-    <p>Khusus dewasa, terpisah dari katalog komik umum.</p></div>
+  view.innerHTML = `<div class="pagehead"><h1>Komik Dewasa 18+</h1></div>
     ${list.length ? `
     ${section('Komik Update', 'refresh', gridOf(list.slice(0, 18), cardFn))}
     ${section('Trending', 'flame', rowOf(list.slice(0, 14), cardFn))}
     ${manhwa.length ? section('Manhwa', 'book', rowOf(manhwa.slice(0, 14), cardFn)) : ''}
     ${manga.length ? section('Manga', 'book', rowOf(manga.slice(0, 14), cardFn)) : ''}
-    ${genres.length ? section('Genre', 'tag', '<div class="chiprow">' + genres.map((g) => `<span class="chip">${esc(g)}</span>`).join('') + '</div>') : ''}
+    ${allGenres.length ? section('Genre', 'tag', '<div class="chiprow">' + allGenres.map((g) => `<a class="chip" href="/komik/dewasa/genre/${enc(g.genreId)}" data-route>${esc(g.title)}${g.count ? ' · ' + Number(g.count).toLocaleString('id-ID') : ''}</a>`).join('') + '</div>') : ''}
     ` : '<div class="state"><h2>Belum bisa dimuat</h2><p>Sumber 18+ sedang memblokir permintaan server. Coba lagi nanti ya.</p></div>'}`;
+}
+async function komikDewasaGenre(id) {
+  if (!id) return komikDewasa();
+  const name = id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  document.title = 'Komik Dewasa 18+: ' + name + ' — Animeku';
+  const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
+    poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
+  await listPage({
+    world: 'komik', nav: 'komik', title: 'Dewasa 18+: ' + name, sub: '',
+    fetchPage: paged('/komiku/dewasa/genres/' + enc(id), 'mangaList'), cardFn,
+  });
 }
 async function komikGenre(id) {
   if (!id) return komikGenreIndex();
@@ -845,7 +858,7 @@ async function komikDetail(slug, adult = false) {
   ${detailHead({
     poster, title,
     meta: [d.type, d.status, chapters.length ? chapters.length + ' Chapter' : '', d.author ? 'Oleh ' + d.author.split(',')[0] : ''],
-    genres: (d.genres || []).map((g) => ({ label: g, href: adult ? '/komik/dewasa' : '/komik/genre/' + enc(slugifyGenre(g)) })),
+    genres: (d.genres || []).map((g) => ({ label: g, href: adult ? '/komik/dewasa/genre/' + enc(slugifyGenre(g)) : '/komik/genre/' + enc(slugifyGenre(g)) })),
     actions: `${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
       ${chapters.length > 1 ? `<a class="btn ghost" href="/baca/${enc(chapters[0].chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}" data-route>Chapter ${chapters[0].chapter} Terbaru</a>` : ''}`,
     synopsis: d.synopsis,
@@ -977,6 +990,7 @@ async function render() {
     }
     if (parts[0] === 'komik' && parts[1] === 'genre') return await komikGenre(parts[2]);
     if (parts[0] === 'komik' && parts[1] === 'dewasa' && !parts[2]) return await komikDewasa();
+    if (parts[0] === 'komik' && parts[1] === 'dewasa' && parts[2] === 'genre') return await komikDewasaGenre(parts[3]);
     if (parts[0] === 'komik' && parts[1] === 'dewasa') return await komikDetail(parts[2], true);
     if (parts[0] === 'komik') return await komikDetail(parts[1]);
     if (parts[0] === 'genre' && !parts[1]) return await genreList();
