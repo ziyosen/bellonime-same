@@ -908,6 +908,10 @@ async function komikDetail(slug, adult = false) {
   setWorld('komik', 'komik'); loading();
   const d = (await api((adult ? '/komiku/dewasa/manga/' : '/komiku/manga/') + enc(slug))).details;
   const chapters = [...(d.chapters || [])].sort((a, b) => b.chapter - a.chapter);
+  // Simpan daftar chapter asli: nav reader Sebelumnya/Berikutnya
+  // mengikuti daftar ini (nomor bisa desimal/bonus/lompat di sumber),
+  // bukan tebakan nomor ±1.
+  try { sessionStorage.setItem('chlist:' + (adult ? 'dewasa:' : '') + slug, JSON.stringify(chapters.map((c) => [c.chapter, c.chapterSlug]))); } catch { /* abaikan */ }
   const title = String(d.title || '').replace(/^komik\s+/i, '');
   // Poster detail dari host sumber (komikindo dkk) anti-hotlink: lewat proxy.
   const poster = d.poster ? '/img?u=' + enc(d.poster) : '';
@@ -976,13 +980,42 @@ async function komikRead(chapterSlug, komikSlug, adult = false) {
   const title = String(d.title || '').replace(/^komik\s+/i, '');
   document.title = `${title} — Animeku`;
   const m = chapterSlug.match(/^(.*-chapter-)(\d+(?:\.\d+)?)$/);
-  const nav = (n, label, cls) => m && n > 0
-    ? `<a class="btn ${cls}" href="/baca/${enc(m[1] + n)}${komikSlug ? '?komik=' + enc(komikSlug) : ''}${adult ? (komikSlug ? '&' : '?') + 'dewasa=1' : ''}" data-route>${label}</a>` : '<span></span>';
   const num = m ? Number(m[2]) : 0;
+  // Nav dari daftar chapter asli bila ada (detail menyimpan ke
+  // sessionStorage): chapter desimal/bonus/nomor hilang di sumber
+  // tidak bikin Berikutnya lompat atau nyasar ke chapter kosong.
+  // Tanpa daftar (link langsung) fallback nomor ±1, lalu daftar
+  // diambil di latar dan nav diperbaiki.
+  const navHref = (slug) => `/baca/${enc(slug)}${komikSlug ? '?komik=' + enc(komikSlug) : ''}${adult ? (komikSlug ? '&' : '?') + 'dewasa=1' : ''}`;
+  const navBtn = (slug, label, cls) => slug
+    ? `<a class="btn ${cls}" href="${navHref(slug)}" data-route>${label}</a>` : '<span></span>';
+  const navFromList = (list) => {
+    const asc = [...list].sort((a, b) => a[0] - b[0]);
+    const i = asc.findIndex((c) => c[1] === chapterSlug || c[0] === num);
+    if (i < 0) return null;
+    return { prev: asc[i - 1]?.[1] || null, next: asc[i + 1]?.[1] || null };
+  };
+  let stored = null;
+  try { stored = JSON.parse(sessionStorage.getItem('chlist:' + (adult ? 'dewasa:' : '') + komikSlug) || 'null'); } catch { /* abaikan */ }
+  const fromList = stored ? navFromList(stored) : null;
+  const prevSlug = fromList ? fromList.prev : (m && num > 1 ? m[1] + (num - 1) : null);
+  const nextSlug = fromList ? fromList.next : (m ? m[1] + (num + 1) : null);
   const readerNav = `<div class="readernav compact">
-    ${nav(num - 1, '‹ Sebelumnya', 'ghost')}
+    ${navBtn(prevSlug, '‹ Sebelumnya', 'ghost')}
     ${komikSlug ? `<a class="btn ghost mid" href="/komik/${adult ? 'dewasa/' : ''}${enc(komikSlug)}" data-route>Semua Chapter</a>` : '<span></span>'}
-    ${nav(num + 1, 'Berikutnya ›', '')}</div>`;
+    ${navBtn(nextSlug, 'Berikutnya ›', '')}</div>`;
+  if (!fromList && komikSlug) {
+    api((adult ? '/komiku/dewasa/manga/' : '/komiku/manga/') + enc(komikSlug)).then((dd) => {
+      const list = (dd.details?.chapters || []).map((c) => [c.chapter, c.chapterSlug]);
+      try { sessionStorage.setItem('chlist:' + (adult ? 'dewasa:' : '') + komikSlug, JSON.stringify(list)); } catch { /* abaikan */ }
+      const fix = navFromList(list);
+      if (!fix) return;
+      document.querySelectorAll('.readernav').forEach((bar) => {
+        bar.children[0].outerHTML = navBtn(fix.prev, '‹ Sebelumnya', 'ghost');
+        bar.children[2].outerHTML = navBtn(fix.next, 'Berikutnya ›', '');
+      });
+    }).catch(() => { /* nav tebakan tetap */ });
+  }
   view.innerHTML = `<div class="readprogress" id="readprogress"></div>
     ${crumbs([['Home', '/'], ['Komik', '/komik'], ...(komikSlug ? [['Detail', '/komik/' + (adult ? 'dewasa/' : '') + enc(komikSlug)]] : []), ['Baca']])}
     <div class="watchhead"><h1>${esc(title)}</h1>
