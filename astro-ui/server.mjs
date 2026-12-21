@@ -270,6 +270,13 @@ async function imageProxy(req, res, url) {
 // di VM tembus (terbukti 2026-12-21). Allowlist path Westmanga saja,
 // cache 10 menit, singleflight. Hanya HTML publik sumber komik umum.
 const westCache = new Map(); const westInflight = new Map();
+let westRunning = 0; const westQueue = [];
+const westSlot = () => new Promise((r) => {
+  const tryRun = () => { if (westRunning < 2) { westRunning++; r(); }
+    else westQueue.push(tryRun); };
+  tryRun();
+});
+const westRelease = () => { westRunning--; westQueue.shift()?.(); };
 function westFetch(path, host = 'https://v1.westmanga.top') {
   const hit = westCache.get(path);
   if (hit && Date.now() - hit.at < 1800000) return Promise.resolve(hit.html);
@@ -282,7 +289,8 @@ function westFetch(path, host = 'https://v1.westmanga.top') {
     ' p=b.new_page(); p.goto(url,timeout=60000); p.wait_for_timeout(3500)',
     ' sys.stdout.write(p.content())',
   ].join('\n');
-  const job = new Promise((resolveJob, rejectJob) => {
+  const job = (async () => { await westSlot();
+    try { return await new Promise((resolveJob, rejectJob) => {
     // VM: sudo -u user /data/camoucat-venv (bawaan). Altare root
     // tanpa /data: env CAMOUCAT_PYTHON/CAMOUCAT_USER/CAMOUCAT_HOME
     // di supervisor, file server.mjs tetap identik semua mesin.
@@ -304,7 +312,7 @@ function westFetch(path, host = 'https://v1.westmanga.top') {
         westCache.set(path, { at: Date.now(), html: out }); resolveJob(out);
       } else rejectJob(new Error('west relay gagal ' + code));
     });
-  });
+    }); } finally { westRelease(); } })();
   westInflight.set(path, job);
   return job;
 }
