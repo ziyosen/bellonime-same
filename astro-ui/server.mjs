@@ -117,6 +117,57 @@ async function imageProxy(req, res, url) {
   if (!target || target.protocol !== 'https:' || isPrivateHost(target.hostname)) {
     res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad Request');
   }
+  // Gambar dewasa (gmbr.pro/manhwaland.land): Railway jalur UTAMA
+  // (perintah Bos 2026-12-21 "pke yg 100% bisa"). IP Railway diterima
+  // CDN; IP Altare ditolak 403 dan Node/curl lokal tidak konsisten
+  // antar mesin, jadi lokal hanya darurat bila Railway gagal.
+  if (/(^|\.)(gmbr\.pro|manhwaland\.land)$/.test(target.hostname)) {
+    const magic = (buf) => {
+      if (!buf || buf.length < 12) return null;
+      if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+      if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+      if (buf.toString('hex', 0, 8) === '89504e470d0a1a0a') return 'image/png';
+      if (buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
+      return null;
+    };
+    let body = null;
+    try {
+      const r = await fetch(
+        'https://anime-api-production-f4002c21.up.railway.app/img?u='
+          + encodeURIComponent(target.toString()),
+        { signal: AbortSignal.timeout(40000) });
+      if (r.ok) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 1000 && buf.length <= 15 * 1024 * 1024 && magic(buf)) body = buf;
+      }
+    } catch {}
+    if (!body) {
+      body = await new Promise((resolveCurl) => {
+        const child = spawn('curl', ['-sL', '-f', '--max-time', '25', '--proto', '=https',
+          '--max-redirs', '3',
+          '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36',
+          '-e', 'https://beta.mwland.my/', '--', target.toString()],
+          { timeout: 30000 });
+        const chunks = []; let total = 0;
+        child.stdout.on('data', (d) => { total += d.length; if (total > 15 * 1024 * 1024) child.kill(); else chunks.push(d); });
+        child.on('error', () => resolveCurl(null));
+        child.on('close', (code) => {
+          if (code !== 0) return resolveCurl(null);
+          const buf = Buffer.concat(chunks);
+          resolveCurl(buf.length > 1000 && magic(buf) ? buf : null);
+        });
+      });
+    }
+    if (!body) {
+      res.writeHead(502, { 'Content-Type': 'text/plain' }); return res.end('Bad Gateway');
+    }
+    res.writeHead(200, {
+      'Content-Type': magic(body),
+      'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff',
+      'X-Image-Source': 'railway-primary',
+    });
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  }
   const fetchImage = (referer) => fetchImageChecked(target, referer);
   let upstream;
   try {
