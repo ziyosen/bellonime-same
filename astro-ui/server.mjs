@@ -133,23 +133,53 @@ async function imageProxy(req, res, url) {
   const type = upstream.headers.get('content-type') || '';
   // CDN MwLand (gmbr.pro/manhwaland.land) menolak sidik TLS Node
   // (403) tapi menerima curl dari VM yang sama (terbukti 2026-12-21).
+  // IP Altare ditolak CDN walau curl (403 halaman HTML 4.830B yang
+  // dulu lolos sebagai "gambar" karena cuma cek ukuran) — jadi isi
+  // wajib divalidasi magic-byte, dan gagal lokal fallback ke proxy
+  // gambar API Animeku di Railway (IP-nya diterima CDN, terbukti
+  // 2026-12-21 gambar asli 265.276B). File UI identik di semua
+  // mesin, yang beda IP keluarnya.
   if ((!upstream.ok || !type.startsWith('image/'))
       && /(^|\.)(gmbr\.pro|manhwaland\.land)$/.test(target.hostname)) {
     try { await upstream.arrayBuffer().catch(() => undefined); } catch {}
-    const body = await new Promise((resolveCurl) => {
-      const child = spawn('curl', ['-sL', '--max-time', '25', '--proto', '=https',
+    const magic = (buf) => {
+      if (!buf || buf.length < 12) return null;
+      if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+      if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+      if (buf.toString('hex', 0, 8) === '89504e470d0a1a0a') return 'image/png';
+      if (buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
+      return null;
+    };
+    let body = await new Promise((resolveCurl) => {
+      const child = spawn('curl', ['-sL', '-f', '--max-time', '25', '--proto', '=https',
+        '--max-redirs', '3',
         '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36',
         '-e', 'https://beta.mwland.my/', '--', target.toString()],
         { timeout: 30000 });
       const chunks = []; let total = 0;
       child.stdout.on('data', (d) => { total += d.length; if (total > 15 * 1024 * 1024) child.kill(); else chunks.push(d); });
       child.on('error', () => resolveCurl(null));
-      child.on('close', (code) => resolveCurl(code === 0 && total > 1000 ? Buffer.concat(chunks) : null));
+      child.on('close', (code) => {
+        if (code !== 0) return resolveCurl(null);
+        const buf = Buffer.concat(chunks);
+        resolveCurl(buf.length > 1000 && magic(buf) ? buf : null);
+      });
     });
+    if (!body) {
+      try {
+        const r = await fetch(
+          'https://anime-api-production-f4002c21.up.railway.app/img?u='
+            + encodeURIComponent(target.toString()),
+          { signal: AbortSignal.timeout(40000) });
+        if (r.ok) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length > 1000 && buf.length <= 15 * 1024 * 1024 && magic(buf)) body = buf;
+        }
+      } catch {}
+    }
     if (body) {
-      const ext = (target.pathname.match(/\.(webp|jpg|jpeg|png|gif)$/i)?.[1] || 'webp').toLowerCase();
       res.writeHead(200, {
-        'Content-Type': 'image/' + (ext === 'jpg' ? 'jpeg' : ext),
+        'Content-Type': magic(body),
         'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff',
       });
       return res.end(req.method === 'HEAD' ? undefined : body);
@@ -202,8 +232,17 @@ function westFetch(path, host = 'https://v1.westmanga.top') {
     ' sys.stdout.write(p.content())',
   ].join('\n');
   const job = new Promise((resolveJob, rejectJob) => {
-    const child = spawn('sudo', ['-u', 'user', '/data/camoucat-venv/bin/python', '-c', py, path, host],
-      { timeout: 90000, env: { ...process.env, HOME: '/data', TMPDIR: '/data/tmp' } });
+    // VM: sudo -u user /data/camoucat-venv (bawaan). Altare root
+    // tanpa /data: env CAMOUCAT_PYTHON/CAMOUCAT_USER/CAMOUCAT_HOME
+    // di supervisor, file server.mjs tetap identik semua mesin.
+    const pyBin = process.env.CAMOUCAT_PYTHON || '/data/camoucat-venv/bin/python';
+    const pyUser = process.env.CAMOUCAT_USER ?? 'user';
+    const pyHome = process.env.CAMOUCAT_HOME || '/data';
+    const argv = pyUser && pyUser !== 'root'
+      ? ['sudo', ['-u', pyUser, pyBin, '-c', py, path, host]]
+      : [pyBin, ['-c', py, path, host]];
+    const child = spawn(argv[0], argv[1],
+      { timeout: 90000, env: { ...process.env, HOME: pyHome, TMPDIR: pyHome + '/tmp' } });
     let out = '', err = '';
     child.stdout.on('data', (d) => { out += d; if (out.length > 3000000) child.kill(); });
     child.stderr.on('data', (d) => { err += d; });
