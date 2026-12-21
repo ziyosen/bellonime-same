@@ -117,7 +117,8 @@ const animeCard = (a) => card({
 // kc.dondon >70dtk publik, muse lokal 0,17dtk) dan Altare melayani
 // mayoritas trafik tunnel. Railway /img allowlist host gambar komik
 // + cache + validasi magic-byte. Gagal proxy -> fallback URL asli.
-const imgPx = (u) => u ? API + '/img?u=' + enc(u) : u;
+const imgPx = (u) => !u || String(u).startsWith(API + '/img?u=') ? u : API + '/img?u=' + enc(u);
+const imgFb = (u) => { try { const x = new URL(u); return x.pathname === '/img' ? x.searchParams.get('u') : u; } catch { return u; } };
 const px = (u) => u && /anichin\.|komiku\.|voratoon|dondon|westmanga|gmbr\.pro|manhwaland|mangaku|\.(lol|asia)(\/|$)/.test(u) ? imgPx(u) : u;
 const initial = (t) => (String(t || '?').trim()[0] || '?').toUpperCase();
 const donghuaCard = (a) => card({
@@ -130,7 +131,7 @@ const donghuaCard = (a) => card({
 const komikCard = (m) => card({
   // Slug dewasa berbentuk 'dewasa/<slug>': encode per segmen, slash-nya
   // jangan ikut ter-encode (%2F) atau router salah jalur ke API umum.
-  href: '/komik/' + String(m.slug).split('/').map(enc).join('/'), title: m.title, poster: imgPx(m.poster), posterFb: m.poster, cls: 'komik', ph: initial(m.title),
+  href: '/komik/' + String(m.slug).split('/').map(enc).join('/'), title: m.title, poster: imgPx(m.poster), posterFb: imgFb(m.poster), cls: 'komik', ph: initial(m.title),
   epBadge: m.latestChapter ? 'CH ' + m.latestChapter : '',
   typeBadge: m.type || '',
   meta: statusMeta(m.status) || esc(m.type || 'Komik'),
