@@ -90,7 +90,7 @@ const icon = (name) => `<span class="sic"><svg viewBox="0 0 24 24" fill="none" s
 /* ---------- Kartu ---------- */
 const statusMeta = (s) => s
   ? `<span class="${/ongoing|berjalan/i.test(s) ? 'st-ongoing' : 'st-completed'}">${esc(s)}</span>` : '';
-function card({ href, title, poster, epBadge, score, typeBadge, meta, cls, ph }) {
+function card({ href, title, poster, posterFb, epBadge, score, typeBadge, meta, cls, ph }) {
   // Placeholder di belakang img: poster kosong/gagal muat tetap rapi
   // (inisial judul untuk donghua/komik, teks lama untuk anime).
   const placeholder = ph
@@ -98,7 +98,7 @@ function card({ href, title, poster, epBadge, score, typeBadge, meta, cls, ph })
     : '<div class="noposter">Tidak ada poster</div>';
   return `<a class="card ${cls || ''}" href="${href}" data-route>
     <div class="poster">${placeholder}${poster
-      ? `<img src="${esc(poster)}" alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+      ? `<img src="${esc(poster)}" ${posterFb && posterFb !== poster ? `data-fb="${esc(posterFb)}"` : ''} alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb}else{this.remove()}">`
       : ''}
     ${typeBadge ? `<span class="badge-type">${esc(typeBadge)}</span>` : ''}
     ${score ? `<span class="badge-score">★ ${esc(score)}</span>` : ''}
@@ -112,7 +112,13 @@ const animeCard = (a) => card({
   score: a.score, typeBadge: a.type === 'Movie' ? 'Movie' : '',
   meta: [esc(a.type || 'TV'), statusMeta(a.status)].filter(Boolean).join(' • '),
 });
-const px = (u) => u && /anichin\.|komiku\.|voratoon|dondon/.test(u) ? '/img?u=' + enc(u) : u; // poster anichin anti-hotlink
+// Gambar komik/donghua lewat proxy API Railway: proxy same-origin
+// /img di Altare terbukti hang/truncate (audit 2026-12-21 poster
+// kc.dondon >70dtk publik, muse lokal 0,17dtk) dan Altare melayani
+// mayoritas trafik tunnel. Railway /img allowlist host gambar komik
+// + cache + validasi magic-byte. Gagal proxy -> fallback URL asli.
+const imgPx = (u) => u ? API + '/img?u=' + enc(u) : u;
+const px = (u) => u && /anichin\.|komiku\.|voratoon|dondon|westmanga|gmbr\.pro|manhwaland|mangaku|\.(lol|asia)(\/|$)/.test(u) ? imgPx(u) : u;
 const initial = (t) => (String(t || '?').trim()[0] || '?').toUpperCase();
 const donghuaCard = (a) => card({
   href: '/donghua/' + enc(a.slug), title: a.title, poster: px(a.poster), cls: 'donghua', ph: initial(a.title),
@@ -124,7 +130,7 @@ const donghuaCard = (a) => card({
 const komikCard = (m) => card({
   // Slug dewasa berbentuk 'dewasa/<slug>': encode per segmen, slash-nya
   // jangan ikut ter-encode (%2F) atau router salah jalur ke API umum.
-  href: '/komik/' + String(m.slug).split('/').map(enc).join('/'), title: m.title, poster: m.poster, cls: 'komik', ph: initial(m.title),
+  href: '/komik/' + String(m.slug).split('/').map(enc).join('/'), title: m.title, poster: imgPx(m.poster), posterFb: m.poster, cls: 'komik', ph: initial(m.title),
   epBadge: m.latestChapter ? 'CH ' + m.latestChapter : '',
   typeBadge: m.type || '',
   meta: statusMeta(m.status) || esc(m.type || 'Komik'),
@@ -168,23 +174,23 @@ const pickGenres = (list, order) => {
 };
 const quickNav = (items) => `<nav class="quicknav" aria-label="Kategori cepat">${items.map(([label, href]) =>
   `<a href="${href}" data-route>${esc(label)}</a>`).join('')}</nav>`;
-const top10Of = (items, hrefOf, posterOf) => items?.length ? `<div class="top10">${items.slice(0, 10).map((a, i) =>
+const top10Of = (items, hrefOf, posterOf, fbOf) => items?.length ? `<div class="top10">${items.slice(0, 10).map((a, i) =>
   `<a class="t10" href="${hrefOf(a)}" data-route><span class="num">${i + 1}</span>
-   <div class="poster">${posterOf(a) ? `<img src="${esc(posterOf(a))}" alt="${esc(a.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+   <div class="poster">${posterOf(a) ? `<img src="${esc(posterOf(a))}" ${fbOf?.(a) ? `data-fb="${esc(fbOf(a))}"` : ''} alt="${esc(a.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb}else{this.remove()}">` : ''}
    <div class="noposter ph"><span class="ph-init">${esc(initial(a.title))}</span></div>
    <div class="tt">${esc(a.title)}</div></div></a>`).join('')}</div>` : '';
-const rankOf = (items, hrefOf, posterOf, subOf, badgeOf) => items?.length ? `<div class="ranklist">${items.slice(0, 10).map((a, i) =>
+const rankOf = (items, hrefOf, posterOf, subOf, badgeOf, fbOf) => items?.length ? `<div class="ranklist">${items.slice(0, 10).map((a, i) =>
   `<a class="rank" href="${hrefOf(a)}" data-route><span class="no r${i + 1}">${i + 1}</span>
-   ${posterOf(a) ? `<img src="${esc(posterOf(a))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<img alt="">'}
+   ${posterOf(a) ? `<img src="${esc(posterOf(a))}" ${fbOf?.(a) ? `data-fb="${esc(fbOf(a))}"` : ''} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb}else{this.style.visibility='hidden'}">` : '<img alt="">'}
    <span class="rt"><h3>${esc(a.title)}</h3><p>${esc(subOf(a))}</p></span>
    ${badgeOf(a) ? `<span class="rs">${esc(badgeOf(a))}</span>` : ''}</a>`).join('')}</div>` : '';
 const slugifyGenre = (g) => String(g).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // Kepala detail donghua/komik: backdrop poster blur + poster & info sejajar.
-function detailHead({ poster, title, meta, genres, actions, synopsis }) {
+function detailHead({ poster, posterFb, title, meta, genres, actions, synopsis }) {
   return `<div class="dhead">
     ${poster ? `<div class="dhead-bg"><img src="${esc(poster)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></div>` : ''}
     <div class="dhead-in">
-      <div class="dhead-poster">${poster ? `<img src="${esc(poster)}" alt="${esc(title)}" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+      <div class="dhead-poster">${poster ? `<img src="${esc(poster)}" ${posterFb ? `data-fb="${esc(posterFb)}"` : ''} alt="${esc(title)}" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb}else{this.remove()}">` : ''}
         <div class="noposter ph"><span class="ph-init">${esc(initial(title))}</span><span class="ph-title">${esc(title)}</span></div></div>
       <div class="dhead-info">
         <h1>${esc(title)}</h1>
@@ -252,7 +258,7 @@ function mountHero(items, hrefOf, kicker, secondBtn, opts = {}) {
       : `Klik putar untuk mulai menonton. ${world === 'donghua' ? 'Donghua' : 'Anime'} subtitle Indonesia siap ditonton langsung di Animeku.`;
     const epTxt = opts.badgeOf ? opts.badgeOf(a) : (a.episode ? 'Ep ' + a.episode : '');
     document.getElementById('hero-in').innerHTML = `
-      <div class="hero-poster"><div class="noposter ph"><span class="ph-init">${esc(initial(a.title))}</span><span class="ph-title">${esc(a.title)}</span></div>${a.poster ? `<img src="${esc(px(a.poster))}" alt="${esc(a.title)}" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</div>
+      <div class="hero-poster"><div class="noposter ph"><span class="ph-init">${esc(initial(a.title))}</span><span class="ph-title">${esc(a.title)}</span></div>${a.poster ? `<img src="${esc(px(a.poster))}" data-fb="${esc(a.poster)}" alt="${esc(a.title)}" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb}else{this.remove()}">` : ''}</div>
       <div class="hero-txt">
         <span class="hero-kicker">${esc(kicker)}</span>
         <h1>${esc(a.title)}</h1>
@@ -528,14 +534,14 @@ async function komikHome() {
     ${heroCarousel(popular.length ? popular : latest, kHref, 'Komik Populer')}
     ${quickNav([['Populer', '/komik?list=populer'], ['Update Terbaru', '/komik?list=terbaru'], ['Sedang Berjalan', '/komik?list=berjalan'], ['Tamat', '/komik?list=tamat']])}
     ${section('Update Terbaru', 'refresh', gridOf(latest.slice(0, 12), komikCard), '/komik?list=terbaru')}
-    ${section('Top 10 Komik', 'flame', top10Of(popular, kHref, (m) => m.poster), '/komik?list=populer')}
+    ${section('Top 10 Komik', 'flame', top10Of(popular, kHref, (m) => imgPx(m.poster), (m) => m.poster), '/komik?list=populer')}
     ${section('Komik Populer', 'crown', gridOf(popular.slice(0, 12), komikCard), '/komik?list=populer')}
     ${section('Genre Komik', 'tag', genreChipsWrap(genrePick, '/komik/genre'), '/komik/genre')}
     ${section('Sedang Berjalan', 'play', rowOf(ongoing.slice(0, 14), komikCard), '/komik?list=berjalan')}
     ${section('Tamat', 'check', rowOf(completed.slice(0, 14), komikCard), '/komik?list=tamat')}
-    ${section('Ranking Populer', 'chart', rankOf(popular, kHref, (m) => m.poster,
+    ${section('Ranking Populer', 'chart', rankOf(popular, kHref, (m) => imgPx(m.poster),
       (m) => [m.type, m.status].filter(Boolean).join(' • ') || 'Komik',
-      (m) => m.latestChapter ? 'CH ' + m.latestChapter : ''), '/komik?list=populer')}`;
+      (m) => m.latestChapter ? 'CH ' + m.latestChapter : '', (m) => m.poster), '/komik?list=populer')}`;
   mountHero(popular.length ? popular : latest, kHref, 'Komik Populer',
     '<a class="btn ghost" href="/komik?list=terbaru" data-route>Update Terbaru</a>',
     { cta: 'Baca', badgeOf: (m) => m.latestChapter ? 'CH ' + m.latestChapter : '' });
@@ -579,7 +585,7 @@ async function komikDewasa() {
   const seen = new Set(list.map((m) => m.slug));
   const more = (data3.mangaList || []).filter((m) => !seen.has(m.slug));
   const allGenres = genreData.genreList || [];
-  const prox = (m) => ({ ...m, poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
+  const prox = (m) => ({ ...m, poster: imgPx(m.poster) });
   const cardFn = (m) => komikCard({ ...prox(m), slug: 'dewasa/' + m.slug });
   const dHref = (m) => '/komik/dewasa/' + enc(m.slug);
   const heroItems = list.slice(0, 5).map(prox);
@@ -602,7 +608,7 @@ async function komikDewasa() {
 }
 async function komikDewasaSemua() {
   const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
-    poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
+    poster: imgPx(m.poster) });
   await listPage({
     world: 'komik', nav: 'komik', title: 'Semua Komik Dewasa 18+', sub: '',
     fetchPage: paged('/komiku/dewasa', 'mangaList'), cardFn,
@@ -613,7 +619,7 @@ async function komikDewasaGenre(id) {
   const name = id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   document.title = 'Komik Dewasa 18+: ' + name + ' — Animeku';
   const cardFn = (m) => komikCard({ ...m, slug: 'dewasa/' + m.slug,
-    poster: m.poster ? '/img?u=' + enc(m.poster) : m.poster });
+    poster: imgPx(m.poster) });
   await listPage({
     world: 'komik', nav: 'komik', title: 'Dewasa 18+: ' + name, sub: '',
     fetchPage: paged('/komiku/dewasa/genres/' + enc(id), 'mangaList'), cardFn,
@@ -915,7 +921,7 @@ async function komikDetail(slug, adult = false) {
   try { sessionStorage.setItem('chlist:' + (adult ? 'dewasa:' : '') + slug, JSON.stringify(chapters.map((c) => [c.chapter, c.chapterSlug]))); } catch { /* abaikan */ }
   const title = String(d.title || '').replace(/^komik\s+/i, '');
   // Poster detail dari host sumber (komikindo dkk) anti-hotlink: lewat proxy.
-  const poster = d.poster ? '/img?u=' + enc(d.poster) : '';
+  const poster = imgPx(d.poster) || '';
   document.title = `${title} — Animeku`;
   const chapterRow = (c) => `<a class="chapter" data-ch="${c.chapter}" href="/baca/${enc(c.chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}" data-route>
       <span class="chnum">${esc(c.chapter)}</span>
@@ -923,7 +929,7 @@ async function komikDetail(slug, adult = false) {
       <small>Baca ›</small></a>`;
   view.innerHTML = `${crumbs([['Home', '/'], ['Komik', '/komik'], [title]])}
   ${detailHead({
-    poster, title,
+    poster, posterFb: d.poster, title,
     meta: [d.type, d.status, chapters.length ? chapters.length + ' Chapter' : '', d.author ? 'Oleh ' + d.author.split(',')[0] : ''],
     genres: (d.genres || []).map((g) => ({ label: g, href: adult ? '/komik/dewasa/genre/' + enc(slugifyGenre(g)) : '/komik/genre/' + enc(slugifyGenre(g)) })),
     actions: `${chapters.length ? playBtn(`/baca/${enc(chapters[chapters.length - 1].chapterSlug)}?komik=${enc(slug)}${adult ? '&dewasa=1' : ''}`, `Baca Chapter ${chapters[chapters.length - 1].chapter}`) : ''}
@@ -1023,7 +1029,7 @@ async function komikRead(chapterSlug, komikSlug, adult = false) {
     <p><span class="subtag">${d.images.length} halaman</span>${num ? ` <span class="subtag ghost-tag">Chapter ${esc(num)}</span>` : ''}</p></div>
     ${readerNav}
     <div class="pages">${d.images.map((im, i) =>
-      `<img src="/img?u=${enc(im.url)}" alt="Halaman ${im.page || i + 1}" loading="${i < 2 ? 'eager' : 'lazy'}">`).join('')}</div>
+      `<img src="${esc(imgPx(im.url))}" data-fb="${esc(im.url)}" alt="Halaman ${im.page || i + 1}" loading="${i < 2 ? 'eager' : 'lazy'}" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb}">`).join('')}</div>
     <div class="readerend">
       <p>Selesai chapter ${esc(num || '')} — lanjut?</p>
       ${readerNav}
