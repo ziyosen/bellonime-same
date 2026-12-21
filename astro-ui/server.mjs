@@ -272,7 +272,7 @@ async function imageProxy(req, res, url) {
 const westCache = new Map(); const westInflight = new Map();
 function westFetch(path, host = 'https://v1.westmanga.top') {
   const hit = westCache.get(path);
-  if (hit && Date.now() - hit.at < 600000) return Promise.resolve(hit.html);
+  if (hit && Date.now() - hit.at < 1800000) return Promise.resolve(hit.html);
   if (westInflight.has(path)) return westInflight.get(path);
   const py = [
     'import sys',
@@ -320,7 +320,7 @@ async function westRelay(req, res, url) {
   try {
     const html = await westFetch(path);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=600', 'X-Content-Type-Options': 'nosniff' });
+      'Cache-Control': 'public, max-age=1800', 'X-Content-Type-Options': 'nosniff' });
     res.end(html);
   } catch {
     res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end('Bad Gateway');

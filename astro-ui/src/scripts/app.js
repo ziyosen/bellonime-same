@@ -512,10 +512,11 @@ async function donghuaGenre(id) {
 async function komikHome() {
   setWorld('komik', 'komik');
   loading();
-  const homeData = await settle('/komiku/home', null);
+  // Paralel, bukan berurutan: skeleton tidak menunggu dua request serial.
+  const [homeData, genres] = await Promise.all([
+    settle('/komiku/home', null), settle('/komiku/genres', { genreList: [] })]);
   let popular = homeData?.popular || [], latest = homeData?.latest || [],
       ongoing = homeData?.ongoing || [], completed = homeData?.completed || [];
-  const genres = await settle('/komiku/genres', { genreList: [] });
   if (!popular.length && !latest.length) {
     const seed = await seedList('komiku', KOMIK_SEEDS, 'mangaList');
     popular = seed; latest = seed.slice().reverse(); ongoing = seed;
